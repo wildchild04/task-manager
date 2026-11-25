@@ -231,6 +231,9 @@ test("arrows and clicks select an image, Backspace deletes it; alt text is edite
   await expect(images(page)).toHaveCount(0);
   await page.keyboard.type("#");
   expect(await outline(page)).toEqual(["text:Before!#", "text:?After"]);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(images(page)).toHaveCount(1);
 });
 
 test("an external image from pasted Markdown shows its error state when broken, and agents read images back", async ({ page }, testInfo) => {

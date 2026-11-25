@@ -1,22 +1,18 @@
 import {
-  Alert,
   Button,
   Chip,
   Link,
-  Select,
   Stack,
   Table,
   TableAddRow,
   type TableColumn,
   Tabs,
-  TextField,
   Typography,
 } from "@wildchild/design-system";
 import { useEffect, useState } from "react";
 import { data, Link as RouterLink, useFetcher, useNavigate } from "react-router";
 
-import { ChoreFields } from "../components/chore-fields";
-import { fieldError, FormDialog, lastValue } from "../components/form-dialog";
+import { NewTaskDialog } from "../components/new-task-dialog";
 import { NotFound } from "../components/not-found";
 import { isTaskListSlug } from "../lib/format";
 import type { ActionResult } from "../lib/forms.server";
@@ -96,49 +92,6 @@ function QuickAdd({ singular, value, onChange }: { singular: string; value: stri
   );
 }
 
-function UpdateDialog({ view, open, onClose }: { view: TaskListView; open: boolean; onClose: () => void }) {
-  const fetcher = useFetcher<ActionResult>();
-  const none = view.doneWork.length === 0;
-  return (
-    <FormDialog open={open} title="New update" confirmLabel="Create" fetcher={fetcher} onClose={onClose} confirmDisabled={none}>
-      {none ? (
-        <Alert severity="info" role="status">
-          An update iterates on work that is done. This project has no done work yet.
-        </Alert>
-      ) : (
-        <>
-          <TextField
-            name="title"
-            label="Title"
-            required
-            fullWidth
-            defaultValue={lastValue(fetcher.data, "title")}
-            {...fieldError(fetcher.data, "title")}
-          />
-          <Select
-            name="iteratesOn"
-            label="Iterates on"
-            required
-            fullWidth
-            defaultValue={lastValue(fetcher.data, "iteratesOn") ?? view.doneWork[0]!.id}
-            options={view.doneWork.map((w) => ({ value: w.id, label: w.title }))}
-            {...fieldError(fetcher.data, "iteratesOn")}
-          />
-        </>
-      )}
-    </FormDialog>
-  );
-}
-
-function ChoreDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const fetcher = useFetcher<ActionResult>();
-  return (
-    <FormDialog open={open} title="New chore" confirmLabel="Create" fetcher={fetcher} onClose={onClose}>
-      <ChoreFields result={fetcher.data} />
-    </FormDialog>
-  );
-}
-
 export default function TaskList({ loaderData }: Route.ComponentProps) {
   const { view } = loaderData;
   const navigate = useNavigate();
@@ -156,7 +109,7 @@ export default function TaskList({ loaderData }: Route.ComponentProps) {
     <Stack spacing={2}>
       <Stack direction="row" justifyContent="space-between" alignItems="center">
         <Typography variant="h1">{view.list.title}</Typography>
-        {usesDialog && <Button onClick={() => setDialogOpen(true)}>New {view.list.singular}</Button>}
+        <Button onClick={() => setDialogOpen(true)}>New {view.list.singular}</Button>
       </Stack>
       <Tabs
         ariaLabel="Filter by state"
@@ -174,8 +127,7 @@ export default function TaskList({ loaderData }: Route.ComponentProps) {
         addRow={usesDialog ? undefined : <QuickAdd singular={view.list.singular} value={typed} onChange={setTyped} />}
         addRowPosition="top"
       />
-      {view.list.kind === "update" && <UpdateDialog view={view} open={dialogOpen} onClose={() => setDialogOpen(false)} />}
-      {view.list.kind === "chore" && <ChoreDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />}
+      {dialogOpen && <NewTaskDialog projectId={view.project.id} slug={view.list.slug} doneWork={view.doneWork} onClose={() => setDialogOpen(false)} />}
     </Stack>
   );
 }

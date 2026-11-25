@@ -41,6 +41,7 @@ export type ProjectHomeView = {
   /** The quick-glance header. */
   glance: GlanceView[];
   tabs: ProjectTabView[];
+  doneWork: { id: string; title: string }[];
   /** The knowledge library's documents. */
   library: LibraryNode[];
 };
@@ -101,6 +102,7 @@ export function projectHomeView(services: AppServices, projectId: string): Proje
     project: { id: project.id, title: project.title || "Untitled" },
     home: buildPageView(services.blocks, project.homePageId, services.suggestions, services.content),
     glance,
+    doneWork: allTasks.filter((task) => task.kind === "work" && task.state === "done").map((task) => ({ id: task.id, title: task.title || "Untitled" })),
     tabs: [
       {
         id: "work",

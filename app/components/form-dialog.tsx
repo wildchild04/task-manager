@@ -18,6 +18,7 @@ export function FormDialog({
   children,
   confirmDisabled,
   action,
+  onSuccess,
 }: {
   open: boolean;
   title: string;
@@ -28,13 +29,17 @@ export function FormDialog({
   confirmDisabled?: boolean;
   /** Where the form posts; the current route when omitted. */
   action?: string;
+  onSuccess?: (result: Extract<ActionResult, { ok: true }>) => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const submitting = fetcher.state !== "idle";
   const result = fetcher.data;
 
   useEffect(() => {
-    if (fetcher.state === "idle" && result?.ok) onClose();
+    if (fetcher.state === "idle" && result?.ok) {
+      onSuccess?.(result);
+      onClose();
+    }
     // Close once per successful submission.
   }, [fetcher.state, result]);
 

@@ -1811,14 +1811,16 @@ export function PageEditor({
       }
     };
 
-    /** Shift+click in another block selects from the selection's anchor to there. A click on an image selects it. */
+    /** Clicks select non-text blocks; links and controls keep their own behavior. */
     const onMouseDown = (event: MouseEvent) => {
-      const image = (event.target as HTMLElement).closest?.<HTMLElement>(".block-image")?.closest<HTMLElement>("[data-block]");
-      const imageId = image && root.contains(image) ? image.dataset.block! : null;
-      if (event.button === 0 && imageId && selectableOrder(editor.state, editor.closed).includes(imageId)) {
+      const target = event.target as HTMLElement;
+      const blockElement = target.closest?.<HTMLElement>("[data-block]");
+      const id = blockElement && root.contains(blockElement) ? blockElement.dataset.block : undefined;
+      const nonText = id && ["image", "divider", "page", "reference"].includes(editor.state.blocks[id]?.type ?? "");
+      if (event.button === 0 && id && nonText && !target.closest("a, button, input, select, textarea, [role=button]") && selectableOrder(editor.state, editor.closed).includes(id)) {
         event.preventDefault();
-        if (event.shiftKey) editor.extendBlocks(imageId);
-        else editor.selectBlock(imageId);
+        if (event.shiftKey) editor.extendBlocks(id);
+        else editor.selectBlock(id);
         edited();
         return;
       }

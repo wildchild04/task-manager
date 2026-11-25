@@ -1,17 +1,19 @@
-import { Chip, Link, List, Stack, Switch, Tabs, Typography } from "@wildchild/design-system";
+import { Button, Chip, Link, List, Menu, Stack, Switch, Tabs, Typography } from "@wildchild/design-system";
 import { useState } from "react";
-import { data, Link as RouterLink, redirect, useSearchParams } from "react-router";
+import { data, Link as RouterLink, redirect, useNavigate, useSearchParams } from "react-router";
 
 import { Blocks } from "../blocks/block-view";
 import { MentionTargetsContext } from "../blocks/rich-text";
 import { ActionSuggestionBars } from "../components/action-suggestion-bar";
 import { DeleteProjectButton, DeleteProjectDialog } from "../components/delete-project";
 import { NotFound } from "../components/not-found";
+import { NewTaskDialog } from "../components/new-task-dialog";
 import { allIds, PageTree } from "../components/page-tree";
 import { PageEditor } from "../editor/page-editor";
 import { actionSuggestionItems } from "../lib/action-suggestions.server";
 import { editablePage } from "../lib/page-edit.server";
 import { useHydrated } from "../lib/use-hydrated";
+import { TASK_LISTS, type TaskListSlug } from "../lib/format";
 import { projectDeletion, projectHomeView, type ProjectTabId, type ProjectTabView } from "../lib/projects.server";
 import { services } from "../lib/services.server";
 import type { Route } from "./+types/project-home";
@@ -80,6 +82,9 @@ export default function ProjectHome({ loaderData }: Route.ComponentProps) {
   const { view, editable, deletion, actions } = loaderData;
   const hydrated = useHydrated();
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [newTask, setNewTask] = useState<TaskListSlug | null>(null);
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   if (!view) return <NotFound />;
 
@@ -114,10 +119,15 @@ export default function ProjectHome({ loaderData }: Route.ComponentProps) {
       <Stack direction="row" justifyContent="space-between" alignItems="baseline">
         <Typography variant="h1">{view.project.title}</Typography>
         <Stack direction="row" alignItems="center" spacing={1}>
+          <Button onClick={(event) => setMenuAnchor(event.currentTarget)}>New task</Button>
+          <Menu open={menuAnchor !== null} anchorEl={menuAnchor} onClose={() => setMenuAnchor(null)}
+            options={(Object.keys(TASK_LISTS) as TaskListSlug[]).map((slug) => ({ value: slug, label: `New ${TASK_LISTS[slug].singular}` }))}
+            onSelect={(value) => { setMenuAnchor(null); setNewTask(value as TaskListSlug); }} />
           <span ref={setStatusSlot} />
           {deletion && <DeleteProjectButton deletion={deletion} />}
         </Stack>
       </Stack>
+      {newTask && <NewTaskDialog projectId={view.project.id} slug={newTask} doneWork={view.doneWork} onClose={() => setNewTask(null)} onCreated={(id) => void navigate(`/tasks/${id}`)} />}
       {/* An agent's suggested rename or deletion of the project, under its title and delete button. */}
       <ActionSuggestionBars
         items={actions}
