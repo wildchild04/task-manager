@@ -40,6 +40,7 @@ async function connect(services: AppServices, agent = "builder") {
 }
 
 const text = (result: Awaited<ReturnType<Client["callTool"]>>) => (result.content as { text: string }[])[0]!.text;
+const structured = (result: Awaited<ReturnType<Client["callTool"]>>) => result.structuredContent;
 
 describe("MCP server", () => {
   let services: AppServices;
@@ -95,6 +96,7 @@ describe("MCP server", () => {
     for (const name of ["comment", "append_description", "add_finding", "edit_finding", "create_task", "create_page", "suggest", "revise_suggestion"]) {
       expect(tools.find((t) => t.name === name)!.description).toContain("get_markdown_guide");
     }
+    for (const tool of tools) expect(tool.outputSchema, `${tool.name} needs a response schema`).toBeDefined();
   });
 
   it("annotates each tool's read and write behavior", async () => {
@@ -149,6 +151,66 @@ describe("MCP server", () => {
     expect(body.tasks).toHaveLength(3);
     expect(Object.keys(body.tasks[0]).sort()).toEqual(["fullId", "id", "kind", "state", "title"]);
     expect(text(result)).not.toContain("\n");
+    expect(structured(result)).toEqual(body);
+  });
+
+  it("validates structured output from every tool", async () => {
+    const response = (method: "GET" | "POST", path: string) => {
+      const bodies: Record<string, unknown> = {
+        "GET projects": { projects: [{ id: "project", fullId: "project-full", title: "Project" }] },
+        "POST projects": { ok: true, id: "project" },
+        "GET tasks": { tasks: [{ id: "task", fullId: "task-full", kind: "work", state: "todo", title: "Task" }], more: false },
+        "POST tasks": { ok: true, id: "task", state: "todo" },
+        "GET task/task": { id: "task", fullId: "task-full", kind: "work", state: "todo", title: "Task", project: "project", projectFullId: "project-full", transitions: [], counts: { comments: 0, references: 0 } },
+        "GET task/task/description": { markdown: "", more: false },
+        "GET task/task/comments": { comments: [], more: false },
+        "GET task/task/references": { references: [], more: false },
+        "POST task/task/transition": { ok: true, state: "in_progress" },
+        "POST task/task/comment": { ok: true, id: "comment" },
+        "GET task/task/findings": { findings: [], more: false },
+        "POST task/task/finding": { ok: true, id: "finding" },
+        "POST finding/finding": { ok: true },
+        "POST finding/finding/delete": { ok: true },
+        "POST task/task/description": { ok: true },
+        "GET pages": { pages: [], more: false },
+        "GET page/page": { title: "Page", markdown: "", more: false },
+        "GET page/page/asset/asset": { id: "asset", type: "image/png", size: 1, data: "AA==" },
+        "POST pages": { ok: true, id: "page" },
+        "POST suggest": { ok: true, id: "suggestion" },
+        "POST suggest-action": { ok: true, id: "suggestion" },
+        "GET suggestion/suggestion": { id: "suggestion", action: "insert", status: "pending", place: "page:page", revision: 1 },
+        "GET suggestions": { suggestions: [], more: false },
+        "POST suggestion/suggestion/revise": { ok: true, revision: 2 },
+        "POST suggestion/suggestion/withdraw": { ok: true },
+        "GET markdown": { blocks: [], inline: [], unsupported: [] },
+      };
+      return bodies[`${method} ${path}`]!;
+    };
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createAgentServer(async (method, path) => ({ status: 200, body: response(method, path) })).connect(serverSide);
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(clientSide);
+    const calls: [string, Record<string, unknown>][] = [
+      ["list_projects", {}], ["create_project", { title: "Project" }], ["list_tasks", {}],
+      ["create_task", { project: "project", kind: "work", title: "Task" }], ["get_task", { id: "task" }],
+      ["read_description", { id: "task" }], ["list_comments", { id: "task" }], ["list_references", { id: "task" }],
+      ["transition", { id: "task", name: "start" }], ["comment", { id: "task", markdown: "Hi" }],
+      ["list_findings", { id: "task" }], ["add_finding", { id: "task", markdown: "Found it" }],
+      ["edit_finding", { id: "finding", markdown: "Edited" }], ["delete_finding", { id: "finding" }],
+      ["append_description", { id: "task", markdown: "More" }], ["search_pages", { query: "Page" }],
+      ["read_page", { id: "page" }], ["read_page_asset", { page: "page", asset: "asset" }],
+      ["create_page", { title: "Page" }], ["suggest", { page: "page", action: "insert" }],
+      ["suggest_action", { action: "rename", project: "project" }], ["get_suggestion", { id: "suggestion" }],
+      ["list_suggestions", {}], ["revise_suggestion", { id: "suggestion", note: "Revised" }],
+      ["withdraw_suggestion", { id: "suggestion" }], ["get_markdown_guide", {}],
+    ];
+
+    for (const [name, arguments_] of calls) {
+      const result = await client.callTool({ name, arguments: arguments_ });
+      expect(result.isError, name).toBeFalsy();
+      expect(structured(result), name).toBeDefined();
+      if (name !== "read_page_asset") expect(structured(result), name).toEqual(JSON.parse(text(result)));
+    }
   });
 
   it("creates a task with a description", async () => {
@@ -272,5 +334,7 @@ describe("MCP server", () => {
     expect(text(result)).toMatch(/^invalid_transition: /);
     const missing = await client.callTool({ name: "get_task", arguments: { id: "nothere" } });
     expect(text(missing)).toMatch(/^not_found: /);
+    expect(structured(result)).toBeUndefined();
+    expect(structured(missing)).toBeUndefined();
   });
 });

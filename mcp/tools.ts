@@ -1,6 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+import { outputs } from "./outputs";
+
 /**
  * Calls the app's agent API: `GET`/`POST /api/agent/<path>` with a query or a
  * JSON body. Returns the HTTP status and the parsed JSON answer.
@@ -14,6 +16,7 @@ export type AgentCall = (
 type ToolResult = {
   content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
   isError?: boolean;
+  structuredContent?: Record<string, unknown>;
 };
 
 /** The API's answer as a tool result: compact JSON, or the error's code and message. */
@@ -27,7 +30,7 @@ async function run(call: AgentCall, method: "GET" | "POST", path: string, input?
       content: [{ type: "text", text: `${error?.code ?? status}: ${error?.message ?? "request failed"}` }],
       isError: true,
     };
-  return { content: [{ type: "text", text: JSON.stringify(body) }] };
+  return { content: [{ type: "text", text: JSON.stringify(body) }], structuredContent: body as Record<string, unknown> };
 }
 
 /**
@@ -43,6 +46,7 @@ async function image(call: AgentCall, path: string): Promise<ToolResult> {
       { type: "image", data, mimeType: meta.type },
       { type: "text", text: JSON.stringify(meta) },
     ],
+    structuredContent: meta,
   };
 }
 
@@ -65,13 +69,23 @@ const MARKDOWN_NOTE =
 /** The MCP server for agents: one tool per agent API function. */
 export function createAgentServer(call: AgentCall): McpServer {
   const server = new McpServer({ name: "notion-task-manager", version: "0.1.0" });
+  // Keep registering a tool impossible without its declared response schema.
+  // The proxy also means the schema remains next to the canonical list in
+  // outputs.ts instead of duplicating every response shape here.
+  const registerTool = new Proxy(server.registerTool.bind(server), {
+    apply(target, _thisArg, [name, config, handler]) {
+      const outputSchema = outputs[name as keyof typeof outputs];
+      if (!outputSchema) throw new Error(`MCP tool ${String(name)} has no output schema`);
+      return Reflect.apply(target, server, [name, { ...config, outputSchema }, handler]);
+    },
+  }) as typeof server.registerTool;
   const enc = encodeURIComponent;
 
-  server.registerTool("list_projects", { annotations: { readOnlyHint: true, openWorldHint: false }, description: "List the projects. Returns { projects: [{ id, fullId, title }] }; fullId is the ID used in project page URLs." }, () =>
+  registerTool("list_projects", { annotations: { readOnlyHint: true, openWorldHint: false }, description: "List the projects. Returns { projects: [{ id, fullId, title }] }; fullId is the ID used in project page URLs." }, () =>
     run(call, "GET", "projects"),
   );
 
-  server.registerTool(
+  registerTool(
     "create_project",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description: "Create a project, with its home page and knowledge library. Returns { ok, id }.",
@@ -80,7 +94,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "POST", "projects", input),
   );
 
-  server.registerTool(
+  registerTool(
     "list_tasks",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -97,7 +111,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "GET", "tasks", input),
   );
 
-  server.registerTool(
+  registerTool(
     "create_task",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -121,7 +135,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "POST", "tasks", input),
   );
 
-  server.registerTool(
+  registerTool(
     "get_task",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -131,7 +145,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id }) => run(call, "GET", `task/${enc(id)}`),
   );
 
-  server.registerTool(
+  registerTool(
     "read_description",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -141,7 +155,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/description`, rest),
   );
 
-  server.registerTool(
+  registerTool(
     "list_comments",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -151,7 +165,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/comments`, rest),
   );
 
-  server.registerTool(
+  registerTool(
     "list_references",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -161,7 +175,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/references`, rest),
   );
 
-  server.registerTool(
+  registerTool(
     "transition",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -179,7 +193,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, ...rest }) => run(call, "POST", `task/${enc(id)}/transition`, rest),
   );
 
-  server.registerTool(
+  registerTool(
     "comment",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -190,7 +204,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, markdown }) => run(call, "POST", `task/${enc(id)}/comment`, { markdown }),
   );
 
-  server.registerTool(
+  registerTool(
     "list_findings",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -200,7 +214,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/findings`, rest),
   );
 
-  server.registerTool(
+  registerTool(
     "add_finding",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -211,7 +225,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, markdown }) => run(call, "POST", `task/${enc(id)}/finding`, { markdown }),
   );
 
-  server.registerTool(
+  registerTool(
     "edit_finding",
     { annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
@@ -222,7 +236,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, markdown }) => run(call, "POST", `finding/${enc(id)}`, { markdown }),
   );
 
-  server.registerTool(
+  registerTool(
     "delete_finding",
     { annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       description: "Delete one of your own findings for good. Returns { ok }.",
@@ -231,7 +245,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id }) => run(call, "POST", `finding/${enc(id)}/delete`, {}),
   );
 
-  server.registerTool(
+  registerTool(
     "append_description",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -242,7 +256,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, markdown }) => run(call, "POST", `task/${enc(id)}/description`, { markdown }),
   );
 
-  server.registerTool(
+  registerTool(
     "search_pages",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -252,7 +266,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "GET", "pages", input),
   );
 
-  server.registerTool(
+  registerTool(
     "read_page",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -262,7 +276,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, ...rest }) => run(call, "GET", `page/${enc(id)}`, rest),
   );
 
-  server.registerTool(
+  registerTool(
     "read_page_asset",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -279,7 +293,7 @@ export function createAgentServer(call: AgentCall): McpServer {
         : image(call, page !== undefined ? `page/${enc(page)}/asset/${enc(asset)}` : `task/${enc(task!)}/asset/${enc(asset)}`),
   );
 
-  server.registerTool(
+  registerTool(
     "create_page",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -295,7 +309,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "POST", "pages", input),
   );
 
-  server.registerTool(
+  registerTool(
     "suggest",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -315,7 +329,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "POST", "suggest", input),
   );
 
-  server.registerTool(
+  registerTool(
     "suggest_action",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
@@ -339,7 +353,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "POST", "suggest-action", input),
   );
 
-  server.registerTool(
+  registerTool(
     "get_suggestion",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -349,7 +363,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id }) => run(call, "GET", `suggestion/${enc(id)}`),
   );
 
-  server.registerTool(
+  registerTool(
     "list_suggestions",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
@@ -363,7 +377,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     (input) => run(call, "GET", "suggestions", input),
   );
 
-  server.registerTool(
+  registerTool(
     "revise_suggestion",
     { annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       description:
@@ -384,7 +398,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id, ...input }) => run(call, "POST", `suggestion/${enc(id)}/revise`, input),
   );
 
-  server.registerTool(
+  registerTool(
     "withdraw_suggestion",
     { annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description: "Take back your own open suggestion (pending, outdated or changes_requested; from suggest or suggest_action). Returns { ok }.",
@@ -393,7 +407,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     ({ id }) => run(call, "POST", `suggestion/${enc(id)}/withdraw`, {}),
   );
 
-  server.registerTool(
+  registerTool(
     "get_markdown_guide",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:

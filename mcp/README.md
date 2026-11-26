@@ -66,3 +66,5 @@ Images are written as `![alt](https://…)` on a line of their own; pages read b
 Agents create tasks, pages and projects directly, and apply the transitions of their working flow. Everything else goes through suggestions a human approves: changes to existing pages and descriptions (`suggest`), and renaming, deleting, rescheduling, cancelling work, tombstoning ideas and ending a chore series (`suggest_action`). Findings on explorations are the exception: agents add them directly, and edit and delete only their own. A work task another agent started is held by that agent until it leaves in progress.
 
 Every tool declares MCP annotations identifying reads, potentially destructive writes and idempotent operations. All operate within the app and declare `openWorldHint: false`.
+
+Successful tools also return their documented JSON response as MCP `structuredContent`, validated against an output schema. The compact JSON text remains for clients that do not use structured output. Errors are MCP tool errors and have no structured content.
