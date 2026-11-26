@@ -96,6 +96,20 @@ export function insertMention(text: RichText, start: number, end: number, pageId
   return concat(slice(text, 0, start), [{ text: MENTION_TEXT, mention: { pageId } }, { text: " " }], slice(text, end));
 }
 
+/** Sets a mention's displayed label at its one-character offset; null follows the target title again. */
+export function setMentionLabel(text: RichText, offset: number, label: string | null): RichText {
+  let position = 0;
+  let changed = false;
+  const next = text.map((item) => {
+    const contains = offset >= position && offset < position + item.text.length;
+    position += item.text.length;
+    if (!contains || !item.mention) return item;
+    changed = true;
+    return { ...item, mention: { pageId: item.mention.pageId, ...(label?.trim() ? { label: label.trim() } : {}) } };
+  });
+  return changed ? next : text;
+}
+
 /** Replaces the text between `start` and `end` with `inserted`, which takes the marks of the replaced text or the caret. */
 export function replace(text: RichText, start: number, end: number, inserted: string): RichText {
   const marks = start < end ? (marksOfChar(text, start) ?? []) : marksAt(text, start);

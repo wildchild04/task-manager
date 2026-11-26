@@ -137,6 +137,14 @@ export function setLink(state: EditorState, selection: Selection, href: string |
   return { ops: [updateContent(block.id, content)], selection };
 }
 
+/** Changes the label of the mention at the current caret. */
+export function setMentionLabel(state: EditorState, selection: Selection, label: string | null): CommandResult | null {
+  const block = getBlock(state, selection.blockId);
+  const offset = selectionStart(selection);
+  const content = text.setMentionLabel(block.content, offset, label);
+  return content === block.content ? null : { ops: [updateContent(block.id, content)], selection };
+}
+
 // ----- Enter -----
 
 /** The block Enter creates next to `id`, by its type's rule. */

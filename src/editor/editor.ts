@@ -466,6 +466,10 @@ export class Editor {
     return this.run(commands.setLink(this.state, this.selection, href));
   }
 
+  setMentionLabel(label: string | null): boolean {
+    return this.run(commands.setMentionLabel(this.state, this.selection, label));
+  }
+
   /** The blocks "Turn into" acts on: the selected blocks, the text blocks a text range touches, or the caret's block. */
   turnIntoTargets(): string[] {
     if (this.blocks) return this.selectedRoots();

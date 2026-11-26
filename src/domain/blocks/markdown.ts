@@ -40,7 +40,7 @@ const attribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, 
 /** What writing needs: targets an agent names as `page:<id>` or `task:<id>`. */
 export type MarkdownWriter = {
   /** The page a mention points at (a task's description page for a task) and the app link, or `null` if not found. */
-  findTarget(kind: "page" | "task", id: string): { pageId: string; href: string } | null;
+  findTarget(kind: "page" | "task", id: string): { pageId: string; href: string; title: string } | null;
   newId(): string;
 };
 
@@ -72,12 +72,12 @@ export function codeSpan(code: string): string {
  * already open stay outermost, the others open inside them, and inline code
  * is always innermost, since nothing can be nested in backticks.
  */
-const mentionMarkdown = (pageId: string, reader: MarkdownReader) => {
+const mentionMarkdown = (pageId: string, label: string | undefined, reader: MarkdownReader) => {
   const target = reader.mentionTarget(pageId);
-  return target ? `@[${target.title}](${target.kind}:${target.id})` : "@[missing page]";
+  return target ? `@[${label ?? target.title}](${target.kind}:${target.id})` : "@[missing page]";
 };
 
-function inlineToMarkdown(content: RichText, reader: MarkdownReader): string {
+export function inlineToMarkdown(content: RichText, reader: MarkdownReader): string {
   type Open = { key: string; close: string };
   const stack: Open[] = [];
   let out = "";
@@ -118,7 +118,7 @@ function inlineToMarkdown(content: RichText, reader: MarkdownReader): string {
       else out += open;
       stack.push({ key, close });
     }
-    const written = span.mention ? mentionMarkdown(span.mention.pageId, reader) : span.text;
+    const written = span.mention ? mentionMarkdown(span.mention.pageId, span.mention.label, reader) : span.text;
     if (code !== null) code += written;
     else out += written;
   }
@@ -318,7 +318,7 @@ export function fromInlineMarkdown(text: string, writer: MarkdownWriter, marks: 
         const target = writer.findTarget(match[2] as "page" | "task", match[3]!);
         if (target) {
           const kept = marks.filter((m) => !isLink(m));
-          out.push({ text: MENTION_TEXT, mention: { pageId: target.pageId }, ...(kept.length ? { marks: kept } : {}) });
+          out.push({ text: MENTION_TEXT, mention: { pageId: target.pageId, ...(match[1] !== target.title ? { label: match[1] } : {}) }, ...(kept.length ? { marks: kept } : {}) });
         } else {
           out.push(span(match[0], marks));
         }
@@ -504,7 +504,7 @@ export const MARKDOWN_GUIDE = {
     { name: "code", markdown: "`text`, or `` a`b `` with longer backtick runs (and a space inside) when the code holds backticks" },
     { name: "underline", markdown: "<u>text</u>" },
     { name: "link", markdown: "[text](https://…), or [text](page:id) / [text](task:id) to link inside the app" },
-    { name: "mention", markdown: "@[Title](page:id) or @[Title](task:id)" },
+    { name: "mention", markdown: "@[Label](page:id) or @[Label](task:id); a label differing from the current title is kept" },
   ],
   unsupported: [
     { name: "Images without an http(s) URL", markdown: "![alt](chart.png) or ![alt](data:…)", kept: "as text, with a warning" },

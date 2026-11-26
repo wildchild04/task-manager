@@ -43,7 +43,7 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `list_comments` | Newest first; `limit` (default 5), `cursor`, `maxChars` per comment (default 1000) |
 | `list_references` | What the task references |
 | `transition` | The working flow: `promote` (an exploration or update into work; optional `title`, answers the new `work` ID), `revive`; work `start` (also takes over unheld in-progress work), `pause`, `complete`, `return` (with `reason`), `reopen`; chore `complete` (`next`), `cancel` (skips one occurrence) |
-| `comment` | Comment on a work task in Markdown; mention with `@[Title](task:id)` or `@[Title](page:id)` |
+| `comment` | Comment on a work task in Markdown; mention with `@[Label](task:id)` or `@[Label](page:id)`; a differing label is kept |
 | `append_description` | Add Markdown to the end of a work task's description |
 | `list_findings` | An exploration's findings (its recorded results), newest first; `limit` (default 5), `cursor`, `maxChars` per finding (default 1000) |
 | `add_finding` | Record a finding on an exploration in Markdown, without approval |

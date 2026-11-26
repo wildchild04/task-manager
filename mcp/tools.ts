@@ -197,7 +197,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     "comment",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
-        "Comment on a work task, in Markdown (paragraphs, # headings, - lists, - [ ] todos, > quotes, **bold**, *italic*, `code`, [links](url); mention with @[Title](task:id) or @[Title](page:id)). Returns { ok, id, warnings? }." +
+        "Comment on a work task, in Markdown (paragraphs, # headings, - lists, - [ ] todos, > quotes, **bold**, *italic*, `code`, [links](url); mention with @[Label](task:id) or @[Label](page:id), whose differing label is kept). Returns { ok, id, warnings? }." +
         MARKDOWN_NOTE,
       inputSchema: { id, markdown: z.string() },
     },

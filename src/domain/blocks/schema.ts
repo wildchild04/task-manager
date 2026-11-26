@@ -73,7 +73,7 @@ export const richTextSchema = z.array(
     .object({
       text: z.string(),
       marks: z.array(markSchema).optional(),
-      mention: z.object({ pageId: z.string().min(1) }).strict().optional(),
+      mention: z.object({ pageId: z.string().min(1), label: z.string().min(1).optional() }).strict().optional(),
     })
     .strict()
     .refine((span) => !span.mention || span.text === MENTION_TEXT, { message: "A mention holds exactly one placeholder character" })

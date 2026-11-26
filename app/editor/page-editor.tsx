@@ -269,6 +269,7 @@ type LinkCard = {
   href: string;
   rect: DOMRect;
   label: string;
+  mention?: boolean;
 };
 
 /** Waits before opening a link card and before closing it, so the pointer can travel from the link onto the card. */
@@ -621,7 +622,9 @@ export function PageEditor({
       const block = link.closest<HTMLElement>("[data-block-id]");
       if (!block || !link.isConnected) return;
       const blockId = block.dataset.blockId!;
-      const range = linkRangeAt(getBlock(editor.state, blockId).content, offsetOf(block, link, 0));
+      const mention = link.dataset.mentionPageId !== undefined;
+      const start = offsetOf(block, link, 0);
+      const range = mention ? { start, end: start + 1, href: link.getAttribute("href") ?? link.href } : linkRangeAt(getBlock(editor.state, blockId).content, start);
       if (!range) return;
       const card: LinkCard = {
         element: link,
@@ -629,6 +632,7 @@ export function PageEditor({
         ...range,
         rect: link.getBoundingClientRect(),
         label: withoutBase(link.getAttribute("href") ?? link.href),
+        ...(mention ? { mention: true } : {}),
       };
       // Links to app pages and tasks show their title and place, looked up once.
       const path = withoutBase(link.pathname);
@@ -1628,7 +1632,7 @@ export function PageEditor({
 
     /** Pasted Markdown's mentions and page links resolve when they name a page by its full ID (our own copies). */
     const pasteWriter: MarkdownWriter = {
-      findTarget: (kind, id) => (kind === "page" && id.length >= 32 ? { pageId: id, href: `/pages/${id}` } : null),
+      findTarget: (kind, id) => (kind === "page" && id.length >= 32 ? { pageId: id, href: `/pages/${id}`, title: mentionTargetsRef.current[id]?.title ?? "Untitled" } : null),
       newId: () => crypto.randomUUID(),
     };
     /** Copies for this app: mentions and links by full ID, so pasting back rebuilds them exactly. */
@@ -1922,6 +1926,14 @@ export function PageEditor({
     editor.setLink(null);
     editor.setSelection(caret(card.blockId, card.end));
     restoreSelection.current = true;
+  };
+  const editMentionLabel = (card: LinkCard) => {
+    const next = window.prompt("Mention label", card.element.dataset.title ?? "") ;
+    if (next === null) return;
+    editor.setSelection(caret(card.blockId, card.start));
+    editor.setMentionLabel(next);
+    restoreSelection.current = true;
+    setLinkCard(null);
   };
 
   const actions = useMemo(
@@ -2258,12 +2270,17 @@ export function PageEditor({
                     <Button size="small" variant="text" onClick={() => openLink(linkCard)}>
                       Open
                     </Button>
-                    <Button size="small" variant="text" onClick={() => editLink(linkCard)}>
-                      Edit
-                    </Button>
-                    <Button size="small" variant="text" color="error" onClick={() => removeLink(linkCard)}>
-                      Remove
-                    </Button>
+                    {linkCard.mention ? (
+                      <>
+                        <Button size="small" variant="text" onClick={() => editMentionLabel(linkCard)}>Edit label</Button>
+                        <Button size="small" variant="text" onClick={() => { editor.setSelection(caret(linkCard.blockId, linkCard.start)); editor.setMentionLabel(null); restoreSelection.current = true; setLinkCard(null); }}>Reset to title</Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button size="small" variant="text" onClick={() => editLink(linkCard)}>Edit</Button>
+                        <Button size="small" variant="text" color="error" onClick={() => removeLink(linkCard)}>Remove</Button>
+                      </>
+                    )}
                   </Stack>
                 </Stack>
               </div>

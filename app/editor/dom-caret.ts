@@ -28,7 +28,7 @@ export function renderRichText(element: HTMLElement, content: RichText, mentions
   const kept = keptEnds(element);
   const nodes: Node[] = content.map((span) => {
     let node: Node = span.mention
-      ? mentionElement(span.mention.pageId, mentions[span.mention.pageId])
+      ? mentionElement(span.mention.pageId, span.mention.label, mentions[span.mention.pageId])
       : document.createTextNode(span.text);
     for (const mark of span.marks ?? []) {
       const wrapper =
@@ -79,12 +79,13 @@ function setSelectionIn(element: HTMLElement, anchorOffset: number, focusOffset:
  * A mention: a non-editable link whose only text is the placeholder character
  * (hidden), so caret offsets count it as one character; CSS draws the title.
  */
-function mentionElement(pageId: string, target: MentionTarget | null | undefined): HTMLElement {
+function mentionElement(pageId: string, label: string | undefined, target: MentionTarget | null | undefined): HTMLElement {
   const element = document.createElement(target ? "a" : "span");
   element.className = target ? "mention" : "mention mention-missing";
   element.contentEditable = "false";
   element.dataset.mentionPageId = pageId;
-  element.dataset.title = target?.title ?? "Missing page";
+  element.dataset.title = label ?? target?.title ?? "Missing page";
+  if (label && target) element.title = target.title;
   if (target) element.setAttribute("href", withBase(target.href));
   const placeholder = document.createElement("span");
   placeholder.className = "mention-placeholder";

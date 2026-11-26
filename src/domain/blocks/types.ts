@@ -64,7 +64,7 @@ export const MENTION_TEXT = "\uFFFC";
  * A run of text with marks, or a mention: a pointer at a page that counts as one
  * character (its text is always `MENTION_TEXT`) and shows the page's current title.
  */
-export type TextSpan = { text: string; marks?: Mark[]; mention?: { pageId: string } };
+export type TextSpan = { text: string; marks?: Mark[]; mention?: { pageId: string; label?: string } };
 export type RichText = TextSpan[];
 
 export type PropsByType = {

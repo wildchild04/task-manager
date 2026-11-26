@@ -120,10 +120,11 @@ function writer(services: AppServices): MarkdownWriter {
       try {
         if (kind === "task") {
           const task = findTask(services, id);
-          return { pageId: task.bodyPageId, href: `/tasks/${task.id}` };
+          return { pageId: task.bodyPageId, href: `/tasks/${task.id}`, title: task.title };
         }
         const pageId = findPage(services, id);
-        return { pageId, href: allPages(services).find((page) => page.id === pageId)!.href };
+        const page = allPages(services).find((page) => page.id === pageId)!;
+        return { pageId, href: page.href, title: page.title };
       } catch {
         return null;
       }

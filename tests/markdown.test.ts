@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   fromMarkdown,
+  fromInlineMarkdown,
+  inlineToMarkdown,
   MARKDOWN_GUIDE,
   type MarkdownBlock,
   type MarkdownReader,
@@ -46,14 +48,19 @@ let ids = 0;
 const writer: MarkdownWriter = {
   findTarget: (kind, id) =>
     kind === "task" && id === "1a2b3c4d"
-      ? { pageId: "task-body", href: "/tasks/1a2b3c4dfull" }
+      ? { pageId: "task-body", href: "/tasks/1a2b3c4dfull", title: "Add login" }
       : kind === "page" && id === "arch"
-        ? { pageId: "arch", href: "/pages/arch" }
+        ? { pageId: "arch", href: "/pages/arch", title: "Architecture" }
         : null,
   newId: () => `n${++ids}`,
 };
 
 describe("blocks to Markdown", () => {
+  it("keeps a mention label only when it differs from the target title", () => {
+    expect(fromInlineMarkdown("@[Short](page:arch)", writer)).toEqual([{ text: "￼", mention: { pageId: "arch", label: "Short" } }]);
+    expect(fromInlineMarkdown("@[Architecture](page:arch)", writer)).toEqual([{ text: "￼", mention: { pageId: "arch" } }]);
+    expect(inlineToMarkdown([{ text: "￼", mention: { pageId: "arch", label: "Short" } }], reader)).toBe("@[Short](page:arch)");
+  });
   it("writes every block type, keeping lists together and nesting by indentation", () => {
     const md = toMarkdown(
       [

@@ -33,12 +33,12 @@ function applyMark(node: ReactNode, mark: Mark, key: number): ReactNode {
 export const MentionTargetsContext = createContext<MentionTargets>({});
 
 /** A mention: the page's (or task's) current title, linked in the app, or a marker when it's gone. */
-function Mention({ pageId }: { pageId: string }) {
+function Mention({ pageId, label }: { pageId: string; label?: string }) {
   const target = useContext(MentionTargetsContext)[pageId];
   if (!target) return <span className="mention mention-missing">Missing page</span>;
   return (
     <Link component={RouterLink} to={target.href} variant="standalone">
-      <span className="mention">{target.title}</span>
+      <span className="mention" {...(label ? { title: target.title } : {})}>{label ?? target.title}</span>
     </Link>
   );
 }
@@ -55,7 +55,7 @@ export function RichText({ value }: { value: RichTextValue }) {
     <>
       {value.map((span, index) => {
         const marks = [...(span.marks ?? [])].sort((a, b) => Number(typeof a === "object") - Number(typeof b === "object"));
-        const inner: ReactNode = span.mention ? <Mention pageId={span.mention.pageId} /> : withBreaks(span.text);
+        const inner: ReactNode = span.mention ? <Mention pageId={span.mention.pageId} label={span.mention.label} /> : withBreaks(span.text);
         return <span key={index}>{marks.reduce<ReactNode>((node, mark, i) => applyMark(node, mark, i), inner)}</span>;
       })}
     </>

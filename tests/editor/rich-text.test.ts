@@ -94,6 +94,12 @@ describe("mentions in rich text", () => {
     expect(text.insertMention([{ text: "see @arch now" }], 4, 9, "p")).toEqual([{ text: "see " }, m("p"), { text: "  now" }]);
   });
 
+  it("sets and clears a mention label without changing its target", () => {
+    const content = [{ text: "a" }, m("p"), { text: "b" }];
+    expect(text.setMentionLabel(content, 1, "Short")).toEqual([{ text: "a" }, { text: "￼", mention: { pageId: "p", label: "Short" } }, { text: "b" }]);
+    expect(text.setMentionLabel(text.setMentionLabel(content, 1, "Short"), 1, null)).toEqual(content);
+  });
+
   it("marks a mention but never links it", () => {
     const content = [{ text: "a" }, m("p")];
     expect(text.toggleMark(content, 0, 2, "bold")).toEqual([{ text: "a", marks: ["bold"] }, { ...m("p"), marks: ["bold"] }]);
