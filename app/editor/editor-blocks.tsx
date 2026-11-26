@@ -12,6 +12,7 @@ import {
   TableFrame,
 } from "../blocks/block-view";
 import { MentionTargetsContext } from "../blocks/rich-text";
+import { CodeHighlight } from "../blocks/code-highlight";
 import type { ReferenceView } from "../blocks/view-model";
 import { CALLOUT_TONES, type CalloutTone, type ImageProps } from "~/domain/blocks/types";
 import type { Editor } from "~/editor/editor";
@@ -568,7 +569,12 @@ function CodeBlockEditor({ block, actions }: { block: EditorBlock; actions: Bloc
           </span>
         }
       >
-        <EditableText block={block} placeholder="Code" ariaLabel={language ? `Code, ${language}` : "Code"} />
+        <div className="editor-code-body">
+          <div className="editor-code-highlight" aria-hidden="true">
+            <CodeHighlight code={plain(block.content)} language={language} />
+          </div>
+          <EditableText block={block} placeholder="Code" ariaLabel={language ? `Code, ${language}` : "Code"} />
+        </div>
       </CodeEditorSurface>
     </BlockFrame>
   );

@@ -471,6 +471,16 @@ body {
   white-space: pre;
 }
 
+.editor-code-body { display: grid; }
+.editor-code-body > * { grid-area: 1 / 1; }
+.editor-code-highlight { pointer-events: none; overflow: hidden; }
+.editor-code-highlight .shiki-code, .editor-code-highlight .shiki-code pre { min-height: 1.5em; padding: 0; }
+.editor-code .editor-code-body .editable { color: transparent; caret-color: var(--ds-on-surface); background: transparent; }
+.editor-code .editor-code-body .editable::selection { background: color-mix(in srgb, var(--ds-primary) 35%, transparent); color: transparent; }
+
+.shiki-code { overflow: auto; margin: 0; font-family: var(--ds-monospace); white-space: pre; }
+.shiki-code pre { margin: 0; padding: 12px; background: transparent !important; }
+
 /* A block a pending replace or delete would remove: marked in place like the box's "Removed" part. */
 .suggestion-removing {
   background: color-mix(in srgb, var(--ds-error-container) 40%, transparent);

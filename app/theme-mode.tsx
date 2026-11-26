@@ -84,3 +84,8 @@ export function useThemeMode(): ThemeModeContextValue {
   if (!context) throw new Error("useThemeMode must be used within AppThemeProvider.");
   return context;
 }
+
+/** Theme-aware UI that can also render in isolated tests and SSR fallbacks. */
+export function useThemeModeOrLight(): ThemeModeContextValue {
+  return useContext(ThemeModeContext) ?? { mode: "light", setMode: () => {} };
+}

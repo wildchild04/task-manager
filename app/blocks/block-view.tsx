@@ -3,7 +3,6 @@ import {
   Button,
   Callout,
   Checkbox,
-  CodeBlock,
   createAppTheme,
   Divider,
   DocumentTable,
@@ -18,6 +17,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 import { Link as RouterLink } from "react-router";
 
 import { RichText } from "./rich-text";
+import { CodeHighlight } from "./code-highlight";
 import type { CalloutTone, RichText as RichTextValue } from "~/domain/blocks/types";
 import { RequestChangesDialog } from "../components/request-changes-dialog";
 import type { DecisionResult } from "../lib/suggestions.server";
@@ -266,12 +266,7 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       const language = String(block.props.language ?? "");
       return (
         <div className="editor-block">
-          <CodeBlock
-            code={plainText(block.content)}
-            {...(language ? { language } : {})}
-            copyable
-            ariaLabel={language ? `Code, ${language}` : "Code"}
-          />
+          <CodeHighlight code={plainText(block.content)} language={language} />
         </div>
       );
     }
