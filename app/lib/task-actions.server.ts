@@ -90,6 +90,16 @@ function applyTransition(services: AppServices, task: TaskSummary, values: Recor
   return success(task.id);
 }
 
+/** A human can make in-progress work available without moving it back to to do. */
+function releaseHold(services: AppServices, task: TaskSummary, values: Record<string, string>): ActionResult {
+  try {
+    services.tasks.releaseHold(task.id);
+    return success(task.id);
+  } catch (error) {
+    return domainError(error, values, null);
+  }
+}
+
 function setUrgency(services: AppServices, task: TaskSummary, values: Record<string, string>): ActionResult {
   const urgency = urgencySchema.safeParse(values.urgency);
   if (!urgency.success) return invalid(values, {}, "Choose normal or urgent");
@@ -246,6 +256,7 @@ function deleteTask(services: AppServices, task: TaskSummary, values: Record<str
 
 const HANDLERS = {
   transition: applyTransition,
+  "hold-release": releaseHold,
   urgency: setUrgency,
   schedule: setSchedule,
   "comment-add": addRecord("comment"),

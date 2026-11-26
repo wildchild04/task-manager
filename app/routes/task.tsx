@@ -1,6 +1,6 @@
-import { Breadcrumbs, Card, Chip, Stack, Tabs, Typography } from "@wildchild/design-system";
+import { Breadcrumbs, Button, Card, Chip, Stack, Tabs, Typography } from "@wildchild/design-system";
 import { useEffect, useState } from "react";
-import { data, Link as RouterLink, redirect, useLocation, useNavigate, useSearchParams } from "react-router";
+import { data, Link as RouterLink, redirect, useFetcher, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Blocks } from "../blocks/block-view";
 import { MentionTargetsContext } from "../blocks/rich-text";
@@ -48,6 +48,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <Card variant="outlined" title={title}>
       {children}
     </Card>
+  );
+}
+
+function ReleaseHold() {
+  const fetcher = useFetcher();
+  return (
+    <Button
+      size="small"
+      variant="text"
+      disabled={fetcher.state !== "idle"}
+      onClick={() => fetcher.submit({ intent: "hold-release" }, { method: "post" })}
+    >
+      Release
+    </Button>
   );
 }
 
@@ -154,6 +168,12 @@ export default function Task({ loaderData }: Route.ComponentProps) {
         />
         <Stack direction="row" spacing={1} alignItems="center">
           <span ref={setStatusSlot} />
+          {task.heldBy && (
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              <Typography variant="body2" color="text.secondary">{`Held by ${task.heldBy}`}</Typography>
+              <ReleaseHold />
+            </Stack>
+          )}
           <DeleteTaskButton key={task.id} {...deletion} />
         </Stack>
       </Stack>

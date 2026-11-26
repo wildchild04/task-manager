@@ -245,7 +245,7 @@ describe("agent API", () => {
       const other = await call("POST", "task/aaaa0001/transition", { name: "complete" }, "reviewer");
       expect(other).toMatchObject({
         status: 409,
-        body: { error: { code: "claimed", message: "This task is held by builder, who started it" } },
+        body: { error: { code: "claimed", message: "This task is held by builder" } },
       });
       expect((await call("GET", "task/aaaa0001", undefined, "reviewer")).body).toMatchObject({
         heldBy: "builder",
@@ -253,6 +253,20 @@ describe("agent API", () => {
       });
       expect((await call("POST", "task/aaaa0001/comment", { markdown: "me too" }, "reviewer")).status).toBe(409);
       expect((await call("POST", "task/aaaa0001/transition", { name: "complete" })).body).toEqual({ ok: true, state: "done" });
+    });
+
+    it("lets an agent take over released in-progress work", async () => {
+      await call("POST", "task/aaaa0001/transition", { name: "start" });
+      services.tasks.releaseHold("aaaa0001-0000-0000-0000-000000000000");
+      expect((await call("GET", "task/aaaa0001", undefined, "reviewer")).body).toMatchObject({
+        state: "in_progress",
+        transitions: ["start", "pause", "return", "complete"],
+      });
+      expect((await call("POST", "task/aaaa0001/transition", { name: "start" }, "reviewer")).body).toEqual({
+        ok: true,
+        state: "in_progress",
+      });
+      expect((await call("GET", "task/aaaa0001", undefined, "builder")).body).toMatchObject({ heldBy: "reviewer", transitions: [] });
     });
 
     it("returns work with a reason as a comment, freeing it for others", async () => {

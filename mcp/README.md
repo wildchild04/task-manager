@@ -42,7 +42,7 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `read_description` | The description as Markdown; `maxChars` (default 2000), `offset`, `anchors` (block IDs); uploaded images in `assets` |
 | `list_comments` | Newest first; `limit` (default 5), `cursor`, `maxChars` per comment (default 1000) |
 | `list_references` | What the task references |
-| `transition` | The working flow: `promote` (an exploration or update into work; optional `title`, answers the new `work` ID), `revive`; work `start`, `pause`, `complete`, `return` (with `reason`), `reopen`; chore `complete` (`next`), `cancel` (skips one occurrence) |
+| `transition` | The working flow: `promote` (an exploration or update into work; optional `title`, answers the new `work` ID), `revive`; work `start` (also takes over unheld in-progress work), `pause`, `complete`, `return` (with `reason`), `reopen`; chore `complete` (`next`), `cancel` (skips one occurrence) |
 | `comment` | Comment on a work task in Markdown; mention with `@[Title](task:id)` or `@[Title](page:id)` |
 | `append_description` | Add Markdown to the end of a work task's description |
 | `list_findings` | An exploration's findings (its recorded results), newest first; `limit` (default 5), `cursor`, `maxChars` per finding (default 1000) |
@@ -63,7 +63,7 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 
 Images are written as `![alt](https://…)` on a line of their own; pages read back uploaded images with their absolute URLs. Tools that take Markdown keep anything unsupported (images without an http(s) URL or inside a line of text, raw HTML, footnotes, a table without its `|---|` row, an unclosed fence) as text and say so in `warnings`, by line, e.g. `"Line 3: images need an http(s) URL or an uploaded image; kept as text"`.
 
-Agents create tasks, pages and projects directly, and apply the transitions of their working flow. Everything else goes through suggestions a human approves: changes to existing pages and descriptions (`suggest`), and renaming, deleting, rescheduling, cancelling work, tombstoning ideas and ending a chore series (`suggest_action`). Findings on explorations are the exception: agents add them directly, and edit and delete only their own. A work task another agent started is held by that agent until it leaves in progress.
+Agents create tasks, pages and projects directly, and apply the transitions of their working flow. Everything else goes through suggestions a human approves: changes to existing pages and descriptions (`suggest`), and renaming, deleting, rescheduling, cancelling work, tombstoning ideas and ending a chore series (`suggest_action`). Findings on explorations are the exception: agents add them directly, and edit and delete only their own. A work task another agent started is held by that agent until it leaves in progress; a human can release that hold, after which another agent can take it over with `start`.
 
 Every tool declares MCP annotations identifying reads, potentially destructive writes and idempotent operations. All operate within the app and declare `openWorldHint: false`.
 

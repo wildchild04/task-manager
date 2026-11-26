@@ -282,6 +282,56 @@ export class TaskService {
     return this.repos.tasks.history(taskId);
   }
 
+  /** The agent currently holding in-progress work, if any. */
+  holder(taskId: string): string | undefined {
+    const task = this.repos.tasks.get(taskId) ?? fail("not_found", `Task ${taskId} does not exist`);
+    return this.holderOf(this.repos, task);
+  }
+
+  /** Releases an agent's hold without changing the work task's state. */
+  releaseHold(taskId: string): TaskSummary {
+    const task = this.uow.run((repos) => {
+      const task = repos.tasks.get(taskId) ?? fail("not_found", `Task ${taskId} does not exist`);
+      const heldBy = this.holderOf(repos, task);
+      if (!heldBy) fail("invalid_transition", "This task is not held by an agent");
+      const at = this.now();
+      repos.tasks.appendTransition({
+        id: this.newId(), taskId: task.id, name: "hold_released", fromState: task.state, toState: task.state,
+        actor: HUMAN, note: heldBy!, at,
+      });
+      repos.tasks.updateState(task.id, task.state, at);
+      return { ...task, updatedAt: at };
+    });
+    return this.summarize(task);
+  }
+
+  /** Lets an agent take an in-progress work task that has no current holder. */
+  takeHold(taskId: string, actor: Extract<Actor, { kind: "agent" }>): TaskSummary {
+    const task = this.uow.run((repos) => {
+      const task = repos.tasks.get(taskId) ?? fail("not_found", `Task ${taskId} does not exist`);
+      if (task.kind !== "work" || task.state !== "in_progress") fail("invalid_transition", "Only in-progress work can be taken over");
+      const heldBy = this.holderOf(repos, task);
+      if (heldBy) fail("invalid_transition", `This task is held by ${heldBy}`);
+      const at = this.now();
+      repos.tasks.appendTransition({
+        id: this.newId(), taskId: task.id, name: "hold_taken", fromState: task.state, toState: task.state,
+        actor, note: null, at,
+      });
+      repos.tasks.updateState(task.id, task.state, at);
+      return { ...task, updatedAt: at };
+    });
+    return this.summarize(task);
+  }
+
+  private holderOf(repos: Repositories, task: Task): string | undefined {
+    if (task.kind !== "work" || task.state !== "in_progress") return undefined;
+    for (const record of repos.tasks.history(task.id).slice().reverse()) {
+      if (record.name === "hold_released") return undefined;
+      if ((record.name === "start" || record.name === "hold_taken") && record.actor.kind === "agent") return record.actor.name;
+    }
+    return undefined;
+  }
+
   // ----- Relations -----
 
   /** Adds a relation. Only `references` can be added this way; lineage relations come from create and promote. */

@@ -54,6 +54,16 @@ describe("task screen", () => {
       ]);
     });
 
+    it("releases an agent hold while leaving the work in progress", () => {
+      create("W", "work");
+      services.tasks.transition("W", "start", { actor: { kind: "agent", name: "builder" } });
+      expect(view("W").task).toMatchObject({ state: "in_progress", heldBy: "builder" });
+      expect(post("W", { intent: "hold-release" })).toMatchObject({ ok: true });
+      expect(view("W").task).toMatchObject({ state: "in_progress" });
+      expect(view("W").task.heldBy).toBeUndefined();
+      expect(view("W").history[0]).toMatchObject({ label: "Released the hold of builder", from: "In progress", to: "In progress" });
+    });
+
     it("revives a tombstoned exploration", () => {
       create("E", "exploration");
       transition("E", "tombstone");

@@ -61,6 +61,13 @@ describe("home dashboard", () => {
     expect(items[0]!.reason).toBe("In progress");
   });
 
+  it("drops the agent name after a work hold is released", () => {
+    task("W", "A", "work", "Released work");
+    services.tasks.transition("W", "start", { actor: builder });
+    services.tasks.releaseHold("W");
+    expect(homeView(services, clock).attention.items[0]).toMatchObject({ id: "W", reason: "In progress" });
+  });
+
   it("counts active work, open ideas and urgent chores per project", () => {
     task("W1", "A", "work");
     task("W2", "A", "work");

@@ -179,7 +179,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     "transition",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
-        "Move a task through its lifecycle; get_task lists the `transitions` you may apply now. Explorations and updates (open, promoted, tombstoned): promote (turn it into a new work task born from it; `title` defaults to the idea's), revive. Work (todo, in_progress, done, cancelled): start (take it; you then hold it until it leaves in_progress), pause, complete, return (back to todo; needs a `reason`, posted as your comment), reopen. Chores (todo, done, cancelled): complete (`next`: create the following occurrence; defaults to yes when recurring), cancel (skips this occurrence). Returns { ok, state, work? } (`work`: the new work task's ID, after promote).",
+        "Move a task through its lifecycle; get_task lists the `transitions` you may apply now. Explorations and updates (open, promoted, tombstoned): promote (turn it into a new work task born from it; `title` defaults to the idea's), revive. Work (todo, in_progress, done, cancelled): start (take it; it also takes over unheld in-progress work), pause, complete, return (back to todo; needs a `reason`, posted as your comment), reopen. Work stays held until it leaves in_progress or the human releases its hold. Chores (todo, done, cancelled): complete (`next`: create the following occurrence; defaults to yes when recurring), cancel (skips this occurrence). Returns { ok, state, work? } (`work`: the new work task's ID, after promote).",
       inputSchema: {
         id,
         // Not an enum: the app decides what's allowed, and says why when it isn't.

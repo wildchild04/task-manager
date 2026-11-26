@@ -38,6 +38,7 @@ export type TaskOverviewView = {
     state: string;
     stateLabel: string;
     stateColor: ReturnType<typeof stateColor>;
+    heldBy?: string;
   };
   project: { id: string; title: string; listSlug: string; listTitle: string };
   body: PageView | undefined;
@@ -137,7 +138,12 @@ export function taskOverviewView(services: AppServices, taskId: string): TaskOve
     .reverse()
     .map((record) => ({
       id: record.id,
-      label: transitionStyle(task, record.name).label,
+      label:
+        record.name === "hold_released"
+          ? `Released the hold of ${record.note}`
+          : record.name === "hold_taken"
+            ? "Took over the task"
+            : transitionStyle(task, record.name).label,
       from: stateLabel(record.fromState),
       to: stateLabel(record.toState),
       actor: actorName(record.actor),
@@ -185,6 +191,7 @@ export function taskOverviewView(services: AppServices, taskId: string): TaskOve
       state: task.state,
       stateLabel: stateLabel(task.state),
       stateColor: stateColor(task.state),
+      ...(services.tasks.holder(task.id) ? { heldBy: services.tasks.holder(task.id) } : {}),
     },
     project: { id: project.id, title: project.title || "Untitled", listSlug: slug, listTitle: TASK_LISTS[slug].title },
     body: buildBodyView(services.blocks, task.bodyPageId, services.suggestions, services.content),

@@ -44,18 +44,13 @@ function findTask(services: AppServices, id: string): TaskSummary {
 
 /** The agent holding a work task: whoever started it, while it's in progress. Humans don't hold tasks. */
 function holder(services: AppServices, task: TaskSummary): string | undefined {
-  if (task.kind !== "work" || task.state !== "in_progress") return undefined;
-  const start = services.tasks
-    .history(task.id)
-    .filter((record) => record.name === "start")
-    .at(-1);
-  return start?.actor.kind === "agent" ? start.actor.name : undefined;
+  return services.tasks.holder(task.id);
 }
 
 /** Refuses changes to a work task held by another agent. */
 function checkHeld(services: AppServices, task: TaskSummary, actor: AgentActor) {
   const heldBy = holder(services, task);
-  if (heldBy && heldBy !== actor.name) throw new AgentError(409, "claimed", `This task is held by ${heldBy}, who started it`);
+  if (heldBy && heldBy !== actor.name) throw new AgentError(409, "claimed", `This task is held by ${heldBy}`);
 }
 
 /** Refuses changes to anything but work tasks. */
@@ -224,9 +219,10 @@ function agentsOnlySuggest(task: TaskSummary, name: string, scope?: string): boo
 function allowedTransitions(services: AppServices, task: TaskSummary, actor: AgentActor): string[] {
   const heldBy = holder(services, task);
   if (heldBy && heldBy !== actor.name) return [];
-  return Object.entries(kinds[task.kind].transitions)
+  const transitions = Object.entries(kinds[task.kind].transitions)
     .filter(([name, transition]) => transition.from.includes(task.state) && !agentsOnlySuggest(task, name))
     .map(([name]) => name);
+  return task.kind === "work" && task.state === "in_progress" && !heldBy ? ["start", ...transitions] : transitions;
 }
 
 export function getTask(services: AppServices, actor: AgentActor, id: string) {
@@ -514,13 +510,15 @@ function transitionInput(task: TaskSummary, body: z.infer<typeof transitionBody>
 export function transition(services: AppServices, actor: AgentActor, id: string, input: unknown) {
   const body = parse(transitionBody, input);
   const task = findTask(services, id);
-  if (body.name !== "start") checkHeld(services, task, actor);
+  if (body.name !== "start" || task.state === "in_progress") checkHeld(services, task, actor);
   const given = transitionInput(task, body);
   if (agentsOnlySuggest(task, body.name, (given as { scope?: string } | undefined)?.scope)) {
     throw new AgentError(403, "forbidden", `Agents can't ${body.name} this ${task.kind}`);
   }
   try {
-    const result = services.tasks.transition(task.id, body.name, { actor, ...(given ? { input: given } : {}) });
+    const result = body.name === "start" && task.kind === "work" && task.state === "in_progress"
+      ? services.tasks.takeHold(task.id, actor)
+      : services.tasks.transition(task.id, body.name, { actor, ...(given ? { input: given } : {}) });
     const work = body.name === "promote" ? { work: short((given as { workId: string }).workId) } : {};
     return { ok: true as const, state: result.state, ...work };
   } catch (error) {

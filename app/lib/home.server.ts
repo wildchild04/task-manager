@@ -68,15 +68,6 @@ export function relativeTime(iso: string, now: string, timeZone: string): string
   return formatDateTime(iso, timeZone);
 }
 
-/** The agent who did the task's latest `name` transition, if an agent did it. */
-function lastAgent(services: AppServices, task: TaskSummary, name: string): string | undefined {
-  const record = services.tasks
-    .history(task.id)
-    .filter((r) => r.name === name)
-    .at(-1);
-  return record?.actor.kind === "agent" ? record.actor.name : undefined;
-}
-
 /** What needs or involves the human, by kind: urgent and overdue chores (most pressing first), returned work, work in progress. */
 function attentionGroups(services: AppServices, now: string) {
   const timeZone = services.tasks.timeZone;
@@ -105,7 +96,7 @@ function attentionGroups(services: AppServices, now: string) {
         if (last?.name === "return" && last.actor.kind === "agent")
           returned.push({ ...base, reason: `Returned by ${last.actor.name}`, tone: "warning" });
       } else if (task.kind === "work" && task.state === "in_progress") {
-        const agent = lastAgent(services, task, "start");
+        const agent = services.tasks.holder(task.id);
         inProgress.push({
           ...base,
           reason: agent ? `In progress · ${agent}` : "In progress",
