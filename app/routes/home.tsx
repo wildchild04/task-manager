@@ -8,6 +8,7 @@ import {
   List,
   ResponsivePanelGrid,
   Stack,
+  TextField,
   Typography,
 } from "@wildchild/design-system";
 import { useState } from "react";
@@ -34,18 +35,27 @@ const titleLink = (title: string, href: string) => (
   </Link>
 );
 
-function NeedsAttention({ items, more }: { items: AttentionItem[]; more: number }) {
+const includes = (query: string, ...values: (string | undefined)[]) =>
+  !query.trim() || values.filter(Boolean).some((value) => value!.toLowerCase().includes(query.trim().toLowerCase()));
+
+function NeedsAttention({ items, limit }: { items: AttentionItem[]; limit: number }) {
+  const [query, setQuery] = useState("");
+  const matches = items.filter((item) => includes(query, item.title, item.project, item.reason));
+  const visible = matches.slice(0, limit);
+  const more = Math.max(0, matches.length - visible.length);
   return (
     <Card variant="outlined" title="Needs attention">
-      {items.length === 0 ? (
+      <Stack spacing={1}>
+        <TextField ariaLabel="Search needs attention" type="search" size="small" fullWidth value={query} placeholder="Search needs attention" onChange={(event) => setQuery(event.target.value)} />
+      {visible.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          Nothing urgent, returned or in progress.
+          {query ? "No matching items." : "Nothing urgent, returned or in progress."}
         </Typography>
       ) : (
-        <Stack spacing={1}>
+        <>
           <List
             dense
-            items={items.map((item) => ({
+            items={visible.map((item) => ({
               id: item.id,
               primary: titleLink(item.title, item.href),
               secondary: item.project,
@@ -57,8 +67,9 @@ function NeedsAttention({ items, more }: { items: AttentionItem[]; more: number 
               {`and ${more} more`}
             </Typography>
           )}
-        </Stack>
+        </>
       )}
+      </Stack>
     </Card>
   );
 }
@@ -67,18 +78,23 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 /** Pages and tasks where agents' suggestions wait for a decision; shown only when there are some. */
 function WaitingForReview({ items }: { items: ReviewItem[] }) {
+  const [query, setQuery] = useState("");
+  const matches = items.filter((item) => includes(query, item.title, item.place, item.action, item.agents.join(" ")));
   if (items.length === 0) return null;
   return (
     <Card variant="outlined" title="Waiting for review">
-      <List
+      <Stack spacing={1}>
+      <TextField ariaLabel="Search waiting for review" type="search" size="small" fullWidth value={query} placeholder="Search waiting for review" onChange={(event) => setQuery(event.target.value)} />
+      {matches.length === 0 ? <Typography variant="body2" color="text.secondary">No matching items.</Typography> : <List
         dense
-        items={items.map((item) => ({
+        items={matches.map((item) => ({
           id: item.id,
           primary: titleLink(item.title, item.href),
           secondary: [item.place, item.action, item.agents.join(", ")].filter(Boolean).join(" · "),
           action: <Chip label={count(item.count, "suggestion")} color="warning" size="small" variant="outlined" />,
         }))}
-      />
+      />}
+      </Stack>
     </Card>
   );
 }
@@ -122,22 +138,27 @@ function Projects({ projects, onNew }: { projects: ProjectCard[]; onNew: () => v
 }
 
 function RecentlyEdited({ items }: { items: RecentItem[] }) {
+  const [query, setQuery] = useState("");
+  const matches = items.filter((item) => includes(query, item.title, item.place));
   return (
     <Card variant="outlined" title="Recently edited">
-      {items.length === 0 ? (
+      <Stack spacing={1}>
+      <TextField ariaLabel="Search recently edited" type="search" size="small" fullWidth value={query} placeholder="Search recently edited" onChange={(event) => setQuery(event.target.value)} />
+      {matches.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          Nothing yet.
+          {query ? "No matching items." : "Nothing yet."}
         </Typography>
       ) : (
         <List
           dense
-          items={items.map((item) => ({
+          items={matches.map((item) => ({
             id: item.id,
             primary: titleLink(item.title, item.href),
             secondary: `${item.place} · ${item.edited}`,
           }))}
         />
       )}
+      </Stack>
     </Card>
   );
 }
@@ -161,7 +182,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       <ResponsivePanelGrid columns={{ xs: 1, md: 2 }}>
         <Stack spacing={3}>
           <WaitingForReview items={review} />
-          <NeedsAttention items={attention.items} more={attention.more} />
+          <NeedsAttention items={attention.items} limit={attention.limit} />
           <Stack spacing={1}>
             <Typography variant="h5">Projects</Typography>
             <Projects projects={projects} onNew={() => setCreating("project")} />

@@ -2,20 +2,19 @@ import {
   Button,
   Chip,
   Link,
+  SearchBar,
   Stack,
   Table,
-  TableAddRow,
   type TableColumn,
   Tabs,
   Typography,
 } from "@wildchild/design-system";
-import { useEffect, useState } from "react";
-import { data, Link as RouterLink, useFetcher, useNavigate } from "react-router";
+import { useState } from "react";
+import { data, Link as RouterLink, useNavigate, useSearchParams } from "react-router";
 
 import { NewTaskDialog } from "../components/new-task-dialog";
 import { NotFound } from "../components/not-found";
 import { isTaskListSlug } from "../lib/format";
-import type { ActionResult } from "../lib/forms.server";
 import { services } from "../lib/services.server";
 import { createTaskAction, type TaskListView, type TaskRowView, taskListView } from "../lib/task-lists.server";
 import type { Route } from "./+types/task-list";
@@ -66,43 +65,20 @@ function columnsFor(view: TaskListView): TableColumn<TaskRowView>[] {
   return columns;
 }
 
-/**
- * Quick add by title, for explorations and work. What's typed also filters the
- * list (held by the list); it clears after each task is created.
- */
-function QuickAdd({ singular, value, onChange }: { singular: string; value: string; onChange: (value: string) => void }) {
-  const fetcher = useFetcher<ActionResult>();
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data?.ok) onChange("");
-  }, [fetcher.state, fetcher.data, onChange]);
-  const error = fetcher.data && !fetcher.data.ok ? fetcher.data.fieldErrors.title : undefined;
-
-  return (
-    <fetcher.Form method="post">
-      <TableAddRow
-        name="title"
-        value={value}
-        onChange={onChange}
-        ariaLabel={`New ${singular} title`}
-        placeholder={`Add ${singular === "work" ? "work" : `an ${singular}`}…`}
-        submitting={fetcher.state !== "idle"}
-        helperText={error}
-      />
-    </fetcher.Form>
-  );
-}
-
 export default function TaskList({ loaderData }: Route.ComponentProps) {
   const { view } = loaderData;
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [typed, setTyped] = useState("");
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+
   if (!view) return <NotFound />;
 
-  const usesDialog = view.list.kind === "update" || view.list.kind === "chore";
-  const filter = usesDialog ? "" : typed.trim().toLowerCase();
-  // Typing matches titles and state names ("to do", "in progress").
-  const matches = (row: TaskRowView) => row.title.toLowerCase().includes(filter) || row.stateLabel.toLowerCase().includes(filter);
+  const filter = search.trim().toLowerCase();
+  const matches = (row: TaskRowView) =>
+    row.title.toLowerCase().includes(filter) ||
+    row.stateLabel.toLowerCase().includes(filter) ||
+    (view.list.kind === "chore" && (row.urgent ? "urgent" : "normal").includes(filter));
   const rows = filter ? view.rows.filter(matches) : view.rows;
 
   return (
@@ -115,17 +91,34 @@ export default function TaskList({ loaderData }: Route.ComponentProps) {
         ariaLabel="Filter by state"
         value={view.filter}
         options={view.filters}
-        onChange={(value) => void navigate(`?state=${value}`)}
+        onChange={(value) => {
+          const params = new URLSearchParams(window.location.search);
+          params.set("state", value);
+          void navigate(`?${params.toString()}`);
+        }}
       />
+      <SearchBar
+        searchButtonLabel={`Search ${view.list.title.toLowerCase()}`}
+        size="small"
+        fullWidth
+        value={search}
+        placeholder={`Search ${view.list.title.toLowerCase()} by title or state`}
+        onChange={(value) => {
+          const params = new URLSearchParams(window.location.search);
+          if (value) params.set("q", value);
+          else params.delete("q");
+          window.history.replaceState(null, "", `?${params.toString()}`);
+          setSearch(value);
+        }}
+      />
+      {filter && <Typography variant="body2" color="text.secondary">{`${rows.length} matching ${view.list.title.toLowerCase()}`}</Typography>}
       <Table
         rows={rows}
         columns={columnsFor(view)}
         getRowId={(row) => row.id}
         emptyState={
-          filter ? `Nothing matches "${typed.trim()}". Press Enter to add it.` : `No ${view.list.title.toLowerCase()} here.`
+          filter ? `Nothing matches "${search.trim()}".` : `No ${view.list.title.toLowerCase()} here.`
         }
-        addRow={usesDialog ? undefined : <QuickAdd singular={view.list.singular} value={typed} onChange={setTyped} />}
-        addRowPosition="top"
       />
       {dialogOpen && <NewTaskDialog projectId={view.project.id} slug={view.list.slug} doneWork={view.doneWork} onClose={() => setDialogOpen(false)} />}
     </Stack>

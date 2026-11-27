@@ -46,7 +46,7 @@ describe("home dashboard", () => {
         { id: "R", title: "Fix oven", href: "/tasks/R", project: "Kitchen", reason: "Returned by builder", tone: "warning" },
         { id: "P", title: "Bake bread", href: "/tasks/P", project: "Kitchen", reason: "In progress · builder", tone: "info" },
       ],
-      more: 0,
+      limit: 10,
     });
   });
 
@@ -55,9 +55,9 @@ describe("home dashboard", () => {
       task(`W${i}`, "A", "work");
       services.tasks.transition(`W${i}`, "start");
     }
-    const { items, more } = homeView(services, clock).attention;
-    expect(items).toHaveLength(10);
-    expect(more).toBe(2);
+    const { items, limit } = homeView(services, clock).attention;
+    expect(items).toHaveLength(12);
+    expect(limit).toBe(10);
     expect(items[0]!.reason).toBe("In progress");
   });
 

@@ -1,4 +1,4 @@
-import { Button, Chip, Link, List, Menu, Stack, Switch, Tabs, Typography } from "@wildchild/design-system";
+import { Button, Chip, Link, List, Menu, Stack, Switch, Tabs, TextField, Typography } from "@wildchild/design-system";
 import { useState } from "react";
 import { data, Link as RouterLink, redirect, useNavigate, useSearchParams } from "react-router";
 
@@ -45,7 +45,24 @@ export function meta({ data }: Route.MetaArgs) {
 type TabId = "description" | ProjectTabId | "library";
 
 /** A task tab: its items with their marker and detail, and a link to the full list. */
-function TaskTab({ tab, showCompleted, onShowCompleted }: { tab: ProjectTabView; showCompleted: boolean; onShowCompleted: (checked: boolean) => void }) {
+function TaskTab({
+  tab,
+  showCompleted,
+  onShowCompleted,
+  query,
+  onQueryChange,
+}: {
+  tab: ProjectTabView;
+  showCompleted: boolean;
+  onShowCompleted: (checked: boolean) => void;
+  query: string;
+  onQueryChange: (value: string) => void;
+}) {
+  const needle = query.trim().toLowerCase();
+  const matches = (item: ProjectTabView["items"][number]) =>
+    !needle || [item.title, item.detail, item.chip?.label].filter(Boolean).some((value) => value!.toLowerCase().includes(needle));
+  const items = tab.items.filter(matches);
+  const completed = tab.completed.filter(matches);
   const rows = (items: ProjectTabView["items"]) => items.map((item) => ({
     id: item.id,
     primary: <Link component={RouterLink} to={item.href} variant="standalone">{item.title}</Link>,
@@ -54,21 +71,27 @@ function TaskTab({ tab, showCompleted, onShowCompleted }: { tab: ProjectTabView;
   }));
   return (
     <Stack spacing={1}>
+      <TextField
+        ariaLabel={`Search ${tab.title.toLowerCase()}`}
+        type="search"
+        size="small"
+        fullWidth
+        value={query}
+        placeholder={`Search ${tab.title.toLowerCase()}`}
+        onChange={(event) => onQueryChange(event.target.value)}
+      />
       <Switch label={`Show completed (${tab.completed.length})`} checked={showCompleted} onChange={onShowCompleted} />
-      {tab.items.length === 0 ? (
+      {items.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          {`No ${showCompleted && tab.completed.length ? "active " : ""}${tab.title.toLowerCase()} here.`}
+          {needle ? `No ${tab.title.toLowerCase()} match "${query.trim()}".` : `No ${showCompleted && completed.length ? "active " : ""}${tab.title.toLowerCase()} here.`}
         </Typography>
       ) : (
-        <List
-          dense
-          items={rows(tab.items)}
-        />
+        <List dense items={rows(items)} />
       )}
-      {showCompleted && tab.completed.length > 0 && (
+      {showCompleted && completed.length > 0 && (
         <section aria-label="Completed">
           <Typography variant="h2">Completed</Typography>
-          <List dense items={rows(tab.completed)} />
+          <List dense items={rows(completed)} />
         </section>
       )}
       <Link component={RouterLink} to={tab.listHref} variant="standalone">
@@ -108,9 +131,15 @@ export default function ProjectHome({ loaderData }: Route.ComponentProps) {
     );
   const taskTab = view.tabs.find((t) => t.id === tab);
   const showCompleted = searchParams.get("completed") === "1";
+  const query = searchParams.get("q") ?? "";
   const onShowCompleted = (checked: boolean) => setSearchParams((params) => {
     if (checked) params.set("completed", "1");
     else params.delete("completed");
+    return params;
+  }, { replace: true, preventScrollReset: true });
+  const onQueryChange = (value: string) => setSearchParams((params) => {
+    if (value) params.set("q", value);
+    else params.delete("q");
     return params;
   }, { replace: true, preventScrollReset: true });
 
@@ -164,7 +193,7 @@ export default function ProjectHome({ loaderData }: Route.ComponentProps) {
           </Typography>
         ))
       )}
-      {taskTab && <TaskTab tab={taskTab} showCompleted={showCompleted} onShowCompleted={onShowCompleted} />}
+      {taskTab && <TaskTab tab={taskTab} showCompleted={showCompleted} onShowCompleted={onShowCompleted} query={query} onQueryChange={onQueryChange} />}
       {tab === "library" && (
         <Stack spacing={1}>
           {view.library.length === 0 ? (

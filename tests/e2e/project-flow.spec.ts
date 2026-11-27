@@ -7,13 +7,13 @@ test.describe.configure({ mode: "serial" });
 
 /**
  * Spec coverage:
- * - project-screens: Create a project; Quick-add work
+ * - project-screens: Create a project; create work from its list
  * - app-shell: project navigation and project sections
  *
  * This deliberately crosses the browser, route actions/loaders, service wiring
  * and SQLite instead of calling view-model helpers directly.
  */
-test("a user creates a project and quick-adds work from its navigation", async ({ page }, testInfo) => {
+test("a user creates a project and creates work from its navigation", async ({ page }, testInfo) => {
   const projectName = resourceName(testInfo, "Taskhub");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
@@ -24,16 +24,17 @@ test("a user creates a project and quick-adds work from its navigation", async (
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
 
   await expect(page).toHaveURL(/\/projects\/[^/]+$/);
-  const projectPath = new URL(page.url()).pathname;
+  const projectPath = new URL(page.url()).pathname.replace(/\/$/, "");
   await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Projects" }).locator(`a[href="${projectPath}"]`)).toBeVisible();
 
   await page.getByRole("navigation", { name: `${projectName} sections` }).getByRole("link", { name: "Work" }).click();
   await expect(page).toHaveURL(/\/projects\/[^/]+\/work$/);
 
-  const quickAdd = page.getByRole("textbox", { name: "New work title" });
-  await quickAdd.fill("Add login");
-  await quickAdd.press("Enter");
+  await page.getByRole("button", { name: "New work", exact: true }).click();
+  const taskDialog = page.getByRole("dialog", { name: "New work" });
+  await taskDialog.getByRole("textbox", { name: "Title" }).fill("Add login");
+  await taskDialog.getByRole("button", { name: "Create", exact: true }).click();
 
   await expect(page.getByRole("link", { name: "Add login" })).toBeVisible();
   await expect(page.getByText("To do", { exact: true })).toBeVisible();

@@ -87,10 +87,11 @@ export async function openNewTask(
   await dialog.getByRole("textbox", { name: "Title" }).fill(project);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/[^/]+$/);
-  await page.goto(`${new URL(page.url()).pathname}/${kind === "work" ? "work" : "explorations"}`);
-  const quickAdd = page.getByRole("textbox", { name: `New ${kind} title` });
-  await quickAdd.fill(title);
-  await quickAdd.press("Enter");
+  await page.goto(`${new URL(page.url()).pathname.replace(/\/$/, "")}/${kind === "work" ? "work" : "explorations"}`);
+  await page.getByRole("button", { name: `New ${kind}`, exact: true }).click();
+  const taskDialog = page.getByRole("dialog", { name: `New ${kind}` });
+  await taskDialog.getByRole("textbox", { name: "Title" }).fill(title);
+  await taskDialog.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("link", { name: title }).click();
   await expect(page).toHaveURL(/\/tasks\/[^/]+$/);
   await expect(page.locator(".page-editor")).toBeVisible();

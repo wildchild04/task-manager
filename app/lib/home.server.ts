@@ -38,7 +38,8 @@ export type ReviewItem = {
 
 export type HomeView = {
   review: ReviewItem[];
-  attention: { items: AttentionItem[]; more: number };
+  /** All attention items; the screen applies its display limit after searching. */
+  attention: { items: AttentionItem[]; limit: number };
   projects: ProjectCard[];
   pages: LibraryNode[];
   recent: RecentItem[];
@@ -119,7 +120,7 @@ function attentionGroups(services: AppServices, now: string) {
 function attention(services: AppServices, now: string): HomeView["attention"] {
   const { urgent, returned, inProgress } = attentionGroups(services, now);
   const all = [...urgent, ...returned, ...inProgress];
-  return { items: all.slice(0, ATTENTION_LIMIT), more: Math.max(0, all.length - ATTENTION_LIMIT) };
+  return { items: all, limit: ATTENTION_LIMIT };
 }
 
 function projectCards(services: AppServices, now: string): ProjectCard[] {
