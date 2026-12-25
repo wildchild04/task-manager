@@ -10,6 +10,7 @@ import { ActionSuggestionBars } from "../components/action-suggestion-bar";
 import { DeleteTaskButton, DeleteTaskDialog } from "../components/delete-task";
 import { NotFound } from "../components/not-found";
 import { TagPicker } from "../components/tag-picker";
+import { ReadOnlyOutline } from "../components/read-only-outline";
 import { PageEditor } from "../editor/page-editor";
 import { pageTagsView } from "../lib/page-tags.server";
 import { actionSuggestionItems } from "../lib/action-suggestions.server";
@@ -151,7 +152,10 @@ export default function Task({ loaderData }: Route.ComponentProps) {
     body && body.blocks.length > 0 ? (
       <article>
         <MentionTargetsContext.Provider value={body.mentions}>
-          <Blocks blocks={body.blocks} />
+          <div className="page-body">
+            {editable && <ReadOnlyOutline tree={editable.tree} />}
+            <Blocks blocks={body.blocks} />
+          </div>
         </MentionTargetsContext.Provider>
       </article>
     ) : (
@@ -191,6 +195,7 @@ export default function Task({ loaderData }: Route.ComponentProps) {
         <PageEditor
           key={editable.id}
           page={editable}
+          outline
           afterTitle={header}
           titleGutterBottom
           statusSlot={statusSlot}

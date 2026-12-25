@@ -42,8 +42,10 @@ import { blockTrees, selectedTrees } from "~/editor/clipboard";
 import { verticalNeighbour } from "~/editor/tables";
 import { Vim, type VimLayout, type VimMode } from "~/editor/vim";
 import { lastCharacter } from "~/editor/vim-motions";
+import { headingAnchor, headingsOf } from "~/editor/outline";
 
 import { SuggestionsContext } from "../blocks/block-view";
+import { JumpToHeading, PageOutline } from "../components/page-outline";
 import { postSuggestionDecision } from "../components/request-changes-dialog";
 import { MentionTargetsContext } from "../blocks/rich-text";
 import type { MentionTargets } from "../blocks/view-model";
@@ -456,6 +458,7 @@ export function PageEditor({
   draft,
   emptyText = "Empty page. Click to start writing.",
   hideBody = false,
+  outline = false,
 }: {
   page: EditablePage;
   titleVariant?: "h1" | "h2";
@@ -471,6 +474,8 @@ export function PageEditor({
   emptyText?: string;
   /** Hides the blocks (another tab is open) without unmounting, so unsaved edits and undo history survive. */
   hideBody?: boolean;
+  /** Shows a table of contents with the blocks, and offers "Jump to heading". */
+  outline?: boolean;
 }) {
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -734,6 +739,25 @@ export function PageEditor({
     restoreSelection.current = false;
     placeSelection();
   });
+
+  // ----- Table of contents -----
+
+  /** Puts a heading at the top of the window, marks it for a moment, and puts the caret at its end. */
+  const goToHeading = useCallback(
+    (id: string) => {
+      const element = document.getElementById(headingAnchor(id));
+      const block = editor.state.blocks[id];
+      if (!element || !block) return;
+      // On a touch screen the caret would open the keyboard over the text.
+      if (!window.matchMedia("(pointer: coarse)").matches) {
+        editor.setSelection(caret(id, plain(block.content).length));
+        placeSelection();
+      }
+      element.scrollIntoView({ block: "start" });
+      element.animate([{ backgroundColor: "rgba(127, 127, 127, 0.3)" }, { backgroundColor: "transparent" }], 1200);
+    },
+    [editor, placeSelection],
+  );
 
   // ----- Vim mode's cursor -----
 
@@ -2064,6 +2088,7 @@ export function PageEditor({
   };
 
   const { state, closed } = editor;
+  const headings = outline ? headingsOf(state, closed) : [];
   const selectedRoots = editor.selectedRoots();
   // A new value only when the selection changes, so blocks re-render only then.
   const selectedKey = selectedRoots.join(" ");
@@ -2176,7 +2201,10 @@ export function PageEditor({
               )}
             </div>
           )}
-          <div className="editor-body" hidden={hideBody}>
+          <div className="page-body" hidden={hideBody}>
+          {outline && !hideBody && <PageOutline headings={headings} onGoTo={goToHeading} />}
+          {outline && !hideBody && <JumpToHeading headings={headings} onGoTo={goToHeading} />}
+          <div className="editor-body">
             {root.children.length === 0 ? (
               <button
                 type="button"
@@ -2206,6 +2234,7 @@ export function PageEditor({
                 )}
               </>
             )}
+          </div>
           </div>
 
           {vimOn && <div ref={vimCursorRef} className="vim-cursor" aria-hidden="true" />}

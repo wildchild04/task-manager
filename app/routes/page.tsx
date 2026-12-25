@@ -11,6 +11,7 @@ import { ActionSuggestionBars } from "../components/action-suggestion-bar";
 import { DeletePageButton, DeletePageDialog } from "../components/delete-page";
 import { TagPicker } from "../components/tag-picker";
 import { NotFound } from "../components/not-found";
+import { ReadOnlyOutline } from "../components/read-only-outline";
 import { PageEditor } from "../editor/page-editor";
 import { deletePage, editablePage, pageDeletion } from "../lib/page-edit.server";
 import { buildPageView, pageTrail } from "../lib/page-view.server";
@@ -95,10 +96,13 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         )}
       </Stack>
       {editing ? (
-        <PageEditor key={editable.id} page={editable} statusSlot={statusSlot} afterTitle={editable.title ? afterTitle : undefined} />
+        <PageEditor key={editable.id} page={editable} outline statusSlot={statusSlot} afterTitle={editable.title ? afterTitle : undefined} />
       ) : (
         <MentionTargetsContext.Provider value={page.mentions}>
-          <Blocks blocks={page.blocks} />
+          <div className="page-body">
+            {editable && <ReadOnlyOutline tree={editable.tree} />}
+            <Blocks blocks={page.blocks} />
+          </div>
         </MentionTargetsContext.Provider>
       )}
       <div className="page-backlinks">

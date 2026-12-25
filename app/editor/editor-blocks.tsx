@@ -19,6 +19,7 @@ import type { Editor } from "~/editor/editor";
 import type { EditorBlock, EditorState } from "~/editor/editor-state";
 import { plain } from "~/editor/rich-text";
 import { cellPosition } from "~/editor/tables";
+import { headingAnchor } from "~/editor/outline";
 import { renderRichText } from "./dom-caret";
 
 /** A command in a block's handle menu; with `items`, choosing it opens those instead (a submenu). */
@@ -134,6 +135,7 @@ function BlockFrame({
   return (
     <Tag
       className={className ? `editor-block ${className}` : "editor-block"}
+      id={block?.type === "heading" ? headingAnchor(block.id) : undefined}
       data-block={id}
       data-selected={id !== undefined && selected.has(id) ? "true" : undefined}
       contentEditable={readOnly ? false : undefined}

@@ -20,6 +20,7 @@ import { Link as RouterLink } from "react-router";
 import { RichText } from "./rich-text";
 import { CodeHighlight } from "./code-highlight";
 import type { CalloutTone, RichText as RichTextValue } from "~/domain/blocks/types";
+import { headingAnchor } from "~/editor/outline";
 import { RequestChangesDialog } from "../components/request-changes-dialog";
 import type { DecisionResult } from "../lib/suggestions.server";
 import type { ReferenceView, SuggestionBlockView, ViewBlock } from "./view-model";
@@ -238,7 +239,7 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       );
     case "heading":
       return (
-        <div className="editor-block">
+        <div className="editor-block" id={headingAnchor(block.id)}>
           <HeadingText level={Number(block.props.level ?? 1)}>{text}</HeadingText>
           {children}
         </div>

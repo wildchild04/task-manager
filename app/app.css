@@ -35,20 +35,21 @@ body {
 }
 
 .document-page {
-  max-width: 760px;
+  --document-width: 760px;
+  max-width: var(--document-width);
   margin-inline: auto;
 }
 
 @media (min-width: 1600px) {
-  .document-page { max-width: 920px; }
+  .document-page { --document-width: 920px; }
 }
 
 @media (min-width: 2200px) {
-  .document-page { max-width: 1080px; }
+  .document-page { --document-width: 1080px; }
 }
 
 @media (min-width: 2800px) {
-  .document-page { max-width: 1240px; }
+  .document-page { --document-width: 1240px; }
 }
 
 /* Nested blocks are indented under their parent block. */
@@ -205,6 +206,52 @@ body {
 /* Room for the first tags, so the dialog doesn't grow under the pointer. */
 .tags-to-add {
   min-height: 24px;
+}
+
+/* ----- Table of contents ----- */
+
+/* Where going to a heading leaves it: below the top bar. */
+[id^="toc-"] {
+  scroll-margin-top: 72px;
+}
+
+.page-body {
+  position: relative;
+}
+
+.outline-box {
+  margin-block: 8px 16px;
+}
+
+.outline-rail {
+  display: none;
+  position: absolute;
+  inset-block: 0;
+}
+
+.outline-rail > nav {
+  position: sticky;
+  top: 80px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+}
+
+@media (min-width: 1440px) {
+  .outline-rail { display: block; }
+  .outline-box { display: none; }
+
+  /* The shell's main area scrolls nothing (the window does), but as a scroll container it would hold the list still. */
+  [data-page-shell="main"]:has(.outline-rail) { overflow: visible; }
+
+  /* Beside a document, in the space it leaves free: half of the window without the navigation and the document. */
+  .document-page .outline-rail {
+    left: calc(100% + 16px);
+    width: min(280px, calc((100vw - 280px - var(--document-width)) / 2 - 32px));
+  }
+
+  /* A task's page fills its column, so its text makes room. */
+  .page-body:not(.document-page *):has(> .outline-rail) { padding-inline-end: 264px; }
+  .page-body:not(.document-page *) > .outline-rail { right: 0; width: 240px; }
 }
 
 /* On the editable text in the editor, on the element around the text when read-only. */

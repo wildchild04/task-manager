@@ -30,7 +30,7 @@ import * as tables from "./tables";
 import type { TableSide } from "./tables";
 
 /** Every toggle of a state, folded. */
-const foldedToggles = (state: EditorState): Set<string> =>
+export const foldedToggles = (state: EditorState): Set<string> =>
   new Set(Object.values(state.blocks).filter((block) => block.type === "toggle").map((block) => block.id));
 
 export type EditorOptions = {
