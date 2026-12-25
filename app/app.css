@@ -7,7 +7,8 @@ body {
   width: 240px;
 }
 
-@media (min-width: 901px) {
+/* Centred only where it stays clear of the buttons on the right, even with a long email there. */
+@media (min-width: 1250px) {
   .global-search {
     position: absolute;
     left: 50%;
@@ -24,8 +25,9 @@ body {
   z-index: 1400;
 }
 
-@media (max-width: 700px) {
-  .global-search { width: 90px; }
+/* Where the sidebar becomes a menu, the title and the email give their room to the search. */
+@media (max-width: 899px) {
+  .global-search { width: clamp(90px, calc(100vw - 360px), 240px); }
   .workspace-shell-title, [data-page-shell] .account-email { display: none; }
 }
 

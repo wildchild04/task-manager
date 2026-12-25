@@ -89,3 +89,25 @@ test("wide content scrolls or wraps in its own block, never the window sideways"
     await expect.poll(sideways, `at ${width}px`).toBeLessThanOrEqual(0);
   }
 });
+
+test("the top bar's search box stays clear of what's beside it at every width", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Vim mode" })).toBeVisible();
+  // As long an email as the account button shows.
+  await page.locator(".account-email").evaluate((element) => (element.textContent = "a.very.long.name.for.an.account@example.com"));
+  for (const width of [1600, 1280, 1250, 1249, 1000, 900, 899, 700, 500, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    // Phones have no mouse, so they aren't offered Vim mode.
+    if (width === 390) await page.getByRole("button", { name: "Vim mode" }).evaluate((button) => (button.style.display = "none"));
+    const overlaps = () =>
+      page.evaluate(() => {
+        const search = document.querySelector(".global-search")!.getBoundingClientRect();
+        return [...document.querySelectorAll("header button, .workspace-shell-title")]
+          .filter((element) => !element.closest(".global-search"))
+          .map((element) => ({ name: element.getAttribute("aria-label") ?? element.textContent, box: element.getBoundingClientRect() }))
+          .filter(({ box }) => box.width > 0 && box.left < search.right && box.right > search.left)
+          .map(({ name }) => name);
+      });
+    await expect.poll(overlaps, `at ${width}px`).toEqual([]);
+  }
+});
