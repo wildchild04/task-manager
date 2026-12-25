@@ -9,7 +9,9 @@ import { ChoreControls } from "../components/chore-controls";
 import { ActionSuggestionBars } from "../components/action-suggestion-bar";
 import { DeleteTaskButton, DeleteTaskDialog } from "../components/delete-task";
 import { NotFound } from "../components/not-found";
+import { TagPicker } from "../components/tag-picker";
 import { PageEditor } from "../editor/page-editor";
+import { pageTagsView } from "../lib/page-tags.server";
 import { actionSuggestionItems } from "../lib/action-suggestions.server";
 import { editablePage } from "../lib/page-edit.server";
 import { useHydrated } from "../lib/use-hydrated";
@@ -29,8 +31,9 @@ export function loader({ params }: Route.LoaderArgs) {
         view,
         editable: editablePage(services, "task", params.taskId) ?? null,
         actions: actionSuggestionItems(services, bodyPageId),
+        tags: pageTagsView(services, bodyPageId),
       }
-    : data({ view: null, editable: null, actions: [] }, { status: 404 });
+    : data({ view: null, editable: null, actions: [], tags: null }, { status: 404 });
 }
 
 export async function action({ params, request }: Route.ActionArgs) {
@@ -82,7 +85,7 @@ function tabsFor(view: TaskOverviewView): { value: TabId; label: string }[] {
 }
 
 export default function Task({ loaderData }: Route.ComponentProps) {
-  const { view, editable, actions } = loaderData;
+  const { view, editable, actions, tags } = loaderData;
   const hydrated = useHydrated();
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -140,6 +143,7 @@ export default function Task({ loaderData }: Route.ComponentProps) {
       <TransitionBar key={`${task.id}-${task.state}`} view={view} extra={chore && <ChoreControls chore={chore} />} />
       <ActionSuggestionBars items={actions} actions={["schedule", "transition"]} />
       <Tabs ariaLabel="Task sections" variant="scrollable" value={tab} options={tabs} onChange={openTab} />
+      {tab === "description" && tags && <TagPicker key={tags.pageId} view={tags} />}
     </Stack>
   );
 

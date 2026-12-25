@@ -9,7 +9,9 @@ import { DeleteProjectButton, DeleteProjectDialog } from "../components/delete-p
 import { NotFound } from "../components/not-found";
 import { NewTaskDialog } from "../components/new-task-dialog";
 import { allIds, PageTree } from "../components/page-tree";
+import { TagPicker } from "../components/tag-picker";
 import { PageEditor } from "../editor/page-editor";
+import { pageTagsView } from "../lib/page-tags.server";
 import { actionSuggestionItems } from "../lib/action-suggestions.server";
 import { editablePage } from "../lib/page-edit.server";
 import { useHydrated } from "../lib/use-hydrated";
@@ -20,14 +22,16 @@ import type { Route } from "./+types/project-home";
 
 export function loader({ params }: Route.LoaderArgs) {
   const view = projectHomeView(services, params.projectId);
-  return view
+  const homePageId = services.projects.get(params.projectId)?.homePageId;
+  return view && homePageId
     ? {
         view,
         editable: editablePage(services, "project", params.projectId) ?? null,
         deletion: projectDeletion(services, params.projectId)!,
-        actions: actionSuggestionItems(services, services.projects.get(params.projectId)!.homePageId),
+        actions: actionSuggestionItems(services, homePageId),
+        tags: pageTagsView(services, homePageId),
       }
-    : data({ view: null, editable: null, deletion: null, actions: [] }, { status: 404 });
+    : data({ view: null, editable: null, deletion: null, actions: [], tags: null }, { status: 404 });
 }
 
 /** Deletes the project (`intent=delete-project`) with everything in it, and goes home. */
@@ -102,7 +106,7 @@ function TaskTab({
 }
 
 export default function ProjectHome({ loaderData }: Route.ComponentProps) {
-  const { view, editable, deletion, actions } = loaderData;
+  const { view, editable, deletion, actions, tags } = loaderData;
   const hydrated = useHydrated();
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -176,6 +180,7 @@ export default function ProjectHome({ loaderData }: Route.ComponentProps) {
         ))}
       </Stack>
       <Tabs ariaLabel="Project sections" variant="scrollable" value={tab} options={options} onChange={openTab} />
+      {tab === "description" && tags && <TagPicker key={tags.pageId} view={tags} />}
       {/* The description is edited in place; the editor stays mounted while other tabs are open. */}
       {hydrated && editable ? (
         <PageEditor key={editable.id} page={editable} statusSlot={statusSlot} hideBody={tab !== "description"} />

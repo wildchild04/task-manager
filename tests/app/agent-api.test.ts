@@ -42,6 +42,46 @@ describe("agent API", () => {
     return { status: response.status, body: (await response.json()) as Record<string, any> };
   };
 
+  describe("tags", () => {
+    it("tags pages, tasks and projects by ID or prefix, removals first", async () => {
+      services.tasks.create({ id: "task0001-0000", projectId: P, kind: "work", title: "Login" });
+      const page = (await call("POST", "pages", { title: "Restart", project: "proj0001", tags: [" Runbook ", "alarms"] })).body;
+      expect((await call("GET", `page/${page.id}`)).body.tags).toEqual(["alarms", "runbook", "taskhub"]);
+
+      const changed = await call("POST", "page-tags", { id: page.id, add: ["How-To", "alarms"], remove: ["alarms", "nothing"] });
+      expect(changed).toEqual({ status: 200, body: { ok: true, tags: ["alarms", "how-to", "taskhub"] } });
+      expect((await call("POST", "page-tags", { id: "task0001", add: ["auth"] })).body.tags).toEqual(["auth", "taskhub"]);
+      expect((await call("GET", "task/task0001/description")).body.tags).toEqual(["auth", "taskhub"]);
+      expect((await call("POST", "page-tags", { id: "proj0001", add: ["reference"] })).body.tags).toEqual(["reference", "taskhub"]);
+      expect((await call("GET", "page/proj0001")).body.tags).toEqual(["reference", "taskhub"]);
+    });
+
+    it("finds pages by the start of a tag after titles, and by an exact tag", async () => {
+      await call("POST", "pages", { title: "Restart", tags: ["runbook"] });
+      await call("POST", "pages", { title: "Runbooks we need" });
+      const titles = async (query: string) => (await call("GET", `pages?${query}`)).body.pages.map((p: { title: string }) => p.title);
+      expect(await titles("query=runb")).toEqual(["Runbooks we need", "Restart"]);
+      expect(await titles("tag=Runbook")).toEqual(["Restart"]);
+      expect(await titles("tag=runb")).toEqual([]);
+    });
+
+    it("refuses invalid tags and unknown pages, changing nothing", async () => {
+      services.tasks.create({ id: "task0001-0000", projectId: P, kind: "work", title: "Login" });
+      const code = async (body: unknown) => {
+        const answer = await call("POST", "page-tags", body);
+        return [answer.status, answer.body.error.code];
+      };
+      expect(await code({ id: "task0001", add: ["fine", "a,b"] })).toEqual([422, "validation"]);
+      expect(await code({ id: "task0001", add: ["fine", "runbook"] })).toEqual([422, "validation"]);
+      expect(await code({ id: "task0001" })).toEqual([422, "validation"]);
+      expect(await code({ id: "nope0000", add: ["fine"] })).toEqual([404, "not_found"]);
+      expect((await call("GET", "task/task0001/description")).body.tags).toEqual(["taskhub"]);
+
+      expect((await call("POST", "pages", { title: "Bad", tags: ["a,b"] })).status).toBe(422);
+      expect(workspacePageTree(services)).toEqual([]);
+    });
+  });
+
   describe("authentication", () => {
     it("refuses a missing, unknown or revoked token", async () => {
       const raw = (authorization?: string) =>
@@ -115,9 +155,9 @@ describe("agent API", () => {
         },
       ]);
       const first = await call("GET", "task/aaaa0001/description");
-      expect(first.body).toEqual({ markdown: "x".repeat(2000), more: true, offset: 2000 });
+      expect(first.body).toEqual({ tags: ["taskhub"], markdown: "x".repeat(2000), more: true, offset: 2000 });
       const last = await call("GET", "task/aaaa0001/description?offset=4000");
-      expect(last.body).toEqual({ markdown: "x".repeat(1000), more: false });
+      expect(last.body).toEqual({ tags: ["taskhub"], markdown: "x".repeat(1000), more: false });
     });
 
     it("finds items by a short ID, and refuses an ambiguous prefix", async () => {
@@ -178,10 +218,10 @@ describe("agent API", () => {
         },
       ]);
       expect((await call("GET", "pages?query=arch")).body).toEqual({
-        pages: [{ id: "doc00001", title: "Architecture", place: "Taskhub" }],
+        pages: [{ id: "doc00001", title: "Architecture", place: "Taskhub", tags: ["taskhub"] }],
         more: false,
       });
-      expect((await call("GET", "page/doc00001")).body).toEqual({ title: "Architecture", markdown: "## Layers", more: false });
+      expect((await call("GET", "page/doc00001")).body).toEqual({ title: "Architecture", tags: ["taskhub"], markdown: "## Layers", more: false });
     });
   });
 
@@ -488,6 +528,7 @@ describe("agent API", () => {
       expect(workspacePageTree(services).map((p) => p.title)).toEqual(["Inbox", "Runbook"]);
       expect((await call("GET", `page/${body.id}`)).body).toEqual({
         title: "Runbook",
+        tags: [],
         markdown: "## Deploy\n\n- [ ] Tag the release",
         more: false,
       });
@@ -504,7 +545,7 @@ describe("agent API", () => {
         },
       ]);
       expect((await call("GET", "pages?query=layers")).body.pages).toEqual([
-        { id: nested.id, title: "Layers", place: "Taskhub › Architecture" },
+        { id: nested.id, title: "Layers", place: "Taskhub › Architecture", tags: ["taskhub"] },
       ]);
       expect(workspacePageTree(services)).toEqual([]);
     });
@@ -820,7 +861,7 @@ describe("agent API", () => {
         { id: chart.id, alt: "Chart" },
       ]);
       expect(body.markdown).toBe("![Error di");
-      expect((await call("GET", `page/${await page("No images")}`)).body).toEqual({ title: "Scores", markdown: "No images", more: false });
+      expect((await call("GET", `page/${await page("No images")}`)).body).toEqual({ title: "Scores", tags: [], markdown: "No images", more: false });
     });
 
     it("answers an image the page uses, with its type, size, dimensions and bytes", async () => {
@@ -889,7 +930,7 @@ describe("agent API", () => {
     work("cccc0001-0000-0000-0000-000000000000", "Write docs");
     const todo = await call("GET", "tasks?state=todo&kind=work&limit=3");
     const id = todo.body.tasks.find((t: { title: string }) => t.title === "Write docs").id;
-    expect((await call("GET", `task/${id}/description`)).body).toEqual({ markdown: "", more: false });
+    expect((await call("GET", `task/${id}/description`)).body).toEqual({ tags: ["taskhub"], markdown: "", more: false });
     expect((await call("POST", `task/${id}/transition`, { name: "start" })).body).toEqual({ ok: true, state: "in_progress" });
     expect((await call("POST", `task/${id}/comment`, { markdown: "Drafted the outline." })).body.ok).toBe(true);
     expect((await call("POST", `task/${id}/transition`, { name: "complete" })).body).toEqual({ ok: true, state: "done" });

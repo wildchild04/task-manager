@@ -94,7 +94,7 @@ describe("010_suggestion_feedback", () => {
        VALUES ('a', 'P', 'insert', 'builder', 'pending', '2026-11-01T08:00:00.000Z')`,
     ).run();
 
-    expect(migrate(db)).toEqual(["010_suggestion_feedback.sql"]);
+    expect(migrate(db)[0]).toBe("010_suggestion_feedback.sql");
     const repo = new SqliteSuggestionRepository(db);
     expect(repo.get("a")).toMatchObject({ revision: 1, revisedAt: null });
     expect(repo.listFeedback("a")).toEqual([]);

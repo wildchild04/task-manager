@@ -49,10 +49,11 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `add_finding` | Record a finding on an exploration in Markdown, without approval |
 | `edit_finding` | Replace the content of your own finding |
 | `delete_finding` | Delete your own finding |
-| `search_pages` | Knowledge library and workspace pages by title |
+| `search_pages` | Knowledge library and workspace pages by title or start of a tag; `tag` keeps only pages with that tag |
 | `read_page` | A page as Markdown; `maxChars`, `offset`, `anchors` (block IDs); uploaded images in `assets` |
 | `read_page_asset` | An uploaded image from a page or description (`page` or `task`, and an `asset` ID from `assets`), as image content the agent can look at |
-| `create_page` | A page with Markdown content: global in the workspace, in a project's library (`project`), or inside another page (`parent`) |
+| `set_page_tags` | Add and remove tags on a page, a task's description or a project's home page |
+| `create_page` | A page with Markdown content and `tags`: global in the workspace, in a project's library (`project`), or inside another page (`parent`) |
 | `suggest` | Propose an insert, replace or delete in any page or description, at a block from `anchors`; a human approves or rejects it |
 | `suggest_action` | Propose renaming or deleting a project, page or task, a chore's schedule, or an ending transition (cancel work, tombstone an idea, cancel a chore series); a human approves or rejects it |
 | `list_suggestions` | Your own open suggestions, oldest first; `state: "changes_requested"` finds the ones the human asked you to change |
@@ -63,7 +64,7 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 
 Images are written as `![alt](https://…)` on a line of their own; pages read back uploaded images with their absolute URLs. Tools that take Markdown keep anything unsupported (images without an http(s) URL or inside a line of text, raw HTML, footnotes, a table without its `|---|` row, an unclosed fence) as text and say so in `warnings`, by line, e.g. `"Line 3: images need an http(s) URL or an uploaded image; kept as text"`.
 
-Agents create tasks, pages and projects directly, and apply the transitions of their working flow. Everything else goes through suggestions a human approves: changes to existing pages and descriptions (`suggest`), and renaming, deleting, rescheduling, cancelling work, tombstoning ideas and ending a chore series (`suggest_action`). Findings on explorations are the exception: agents add them directly, and edit and delete only their own. A work task another agent started is held by that agent until it leaves in progress; a human can release that hold, after which another agent can take it over with `start`.
+Agents create tasks, pages and projects and set tags directly, and apply the transitions of their working flow. Everything else goes through suggestions a human approves: changes to existing pages and descriptions (`suggest`), and renaming, deleting, rescheduling, cancelling work, tombstoning ideas and ending a chore series (`suggest_action`). Findings on explorations are the exception: agents add them directly, and edit and delete only their own. A work task another agent started is held by that agent until it leaves in progress; a human can release that hold, after which another agent can take it over with `start`.
 
 Every tool declares MCP annotations identifying reads, potentially destructive writes and idempotent operations. All operate within the app and declare `openWorldHint: false`.
 

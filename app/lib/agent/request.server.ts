@@ -28,6 +28,7 @@ const ROUTES: { method: "GET" | "POST"; path: string; handler: Handler }[] = [
   { method: "POST", path: "pages", handler: (s, _a, _p, input) => api.createPage(s, input) },
   { method: "GET", path: "page/:id", handler: (s, _a, p, input) => api.readPage(s, p.id!, input) },
   { method: "GET", path: "page/:id/asset/:asset", handler: (s, _a, p) => api.readPageAsset(s, p.id!, p.asset!) },
+  { method: "POST", path: "page-tags", handler: (s, _a, _p, input) => api.setPageTags(s, input) },
   { method: "POST", path: "suggest", handler: (s, a, _p, input) => api.suggest(s, a, input) },
   { method: "POST", path: "suggest-action", handler: (s, a, _p, input) => api.suggestAction(s, a, input) },
   { method: "GET", path: "suggestions", handler: (s, a, _p, input) => api.listSuggestions(s, a, input) },

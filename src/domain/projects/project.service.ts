@@ -2,6 +2,7 @@ import { plainText } from "../blocks/text";
 import type { ProtectionHook } from "../blocks/validate";
 import type { UnitOfWork } from "../unit-of-work";
 import type { Project, ProjectSummary } from "./types";
+import { tagNewPage } from "../tags/tag.service";
 import { removeTask } from "../tasks/task.service";
 import { PROJECT_OWNER_KIND } from "./types";
 
@@ -41,13 +42,15 @@ export class ProjectService {
       updatedAt: at,
     };
 
-    this.uow.run(({ blocks, projects }) => {
+    this.uow.run((repos) => {
+      const { blocks, projects } = repos;
       if (projects.get(id)) throw new ProjectError("duplicate_id", `Project ${id} already exists`);
       blocks.apply([
         { op: "insert", block: { id: project.homePageId, type: "page", content: [{ text: title }] }, owner },
         { op: "insert", block: { id: project.libraryRootId, type: "page" }, owner },
       ]);
       projects.insert(project);
+      tagNewPage(repos, project.homePageId, id, at);
     });
     return this.summarize(project);
   }

@@ -3,6 +3,7 @@ import { COMMENT_OWNER_KIND } from "../comments/types";
 import { plainText } from "../blocks/text";
 import type { Batch, NewBlock, TreeNode } from "../blocks/types";
 import type { ProtectionHook } from "../blocks/validate";
+import { tagNewPage } from "../tags/tag.service";
 import type { Repositories, UnitOfWork } from "../unit-of-work";
 import { TaskError } from "./errors";
 import { kinds } from "./kinds";
@@ -174,6 +175,7 @@ export class TaskService {
       },
     ]);
     repos.tasks.insert(task);
+    tagNewPage(repos, task.bodyPageId, task.projectId, at);
     return task;
   }
 

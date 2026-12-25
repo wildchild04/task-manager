@@ -18,11 +18,12 @@ import { SuggestionError } from "~/domain/suggestions/errors";
 import { isEndingTransition } from "~/domain/suggestions/suggested-actions";
 import { holdsChildren, NOTE_MAX, type SuggestionView } from "~/domain/suggestions/suggestion.service";
 import type { ActionPayload } from "~/domain/suggestions/types";
+import { normalizeTag, TagError } from "~/domain/tags/tags";
 import { TaskError } from "~/domain/tasks/errors";
 import { kinds } from "~/domain/tasks/kinds";
 import { TASK_KINDS, TASK_OWNER_KIND, type Actor, type TaskSummary } from "~/domain/tasks/types";
 
-import { allPages } from "../page-search.server";
+import { allPages, matchingTag } from "../page-search.server";
 import { AgentError, cut, limitSchema, maxCharsSchema, offsetSchema, pageOf, parse, resolveId, short } from "./support.server";
 
 /** An agent acting through the API. */
@@ -66,6 +67,20 @@ const toAgentError = (error: unknown): never => {
   }
   throw error;
 };
+
+const toTagRefusal = (error: unknown): never => {
+  if (error instanceof TagError) throw new AgentError(error.code === "not_found" ? 404 : 422, error.code, error.message);
+  throw error;
+};
+
+/** A tag an agent gave, as it's stored. */
+function asTag(value: string): string {
+  try {
+    return normalizeTag(value);
+  } catch (error) {
+    return toTagRefusal(error);
+  }
+}
 
 // ----- Markdown -----
 
@@ -252,8 +267,9 @@ const textQuery = (fallback: number) => z.object({ maxChars: maxCharsSchema(fall
 
 export function readDescription(services: AppServices, id: string, input: unknown) {
   const q = parse(textQuery(2000), input);
-  const tree = services.blocks.loadTree(findTask(services, id).bodyPageId);
-  return withAssets(cut(markdownOf(services, tree, q.anchors), q.maxChars, q.offset), tree);
+  const pageId = findTask(services, id).bodyPageId;
+  const tree = services.blocks.loadTree(pageId);
+  return withAssets({ tags: services.tags.tagsOf(pageId), ...cut(markdownOf(services, tree, q.anchors), q.maxChars, q.offset) }, tree);
 }
 
 // ----- Images -----
@@ -363,11 +379,17 @@ export function listReferences(services: AppServices, id: string, input: unknown
 }
 
 export function searchPages(services: AppServices, input: unknown) {
-  const q = parse(z.object({ query: z.string().default(""), limit: limitSchema(10) }), input);
+  const q = parse(z.object({ query: z.string().default(""), tag: z.string().optional(), limit: limitSchema(10) }), input);
   const needle = q.query.trim().toLowerCase();
-  const pages = allPages(services).filter((p) => p.title.toLowerCase().includes(needle));
+  const only = q.tag === undefined ? undefined : asTag(q.tag);
+  const tags = services.tags.byPage();
+  const candidates = allPages(services)
+    .map((page) => ({ ...page, tags: tags.get(page.id) ?? [] }))
+    .filter((page) => only === undefined || page.tags.includes(only));
+  const titled = candidates.filter((page) => page.title.toLowerCase().includes(needle));
+  const pages = [...titled, ...candidates.filter((page) => !titled.includes(page) && matchingTag(page.tags, needle))];
   return {
-    pages: pages.slice(0, q.limit).map((p) => ({ id: short(p.id), title: p.title, place: p.place })),
+    pages: pages.slice(0, q.limit).map((p) => ({ id: short(p.id), title: p.title, place: p.place, tags: p.tags })),
     more: pages.length > q.limit,
   };
 }
@@ -378,7 +400,11 @@ export function readPage(services: AppServices, id: string, input: unknown) {
   const page = services.blocks.getBlock(pageId)!;
   const tree = services.blocks.loadTree(pageId);
   return withAssets(
-    { title: plainText(page.content) || "Untitled", ...cut(markdownOf(services, tree, q.anchors), q.maxChars, q.offset) },
+    {
+      title: plainText(page.content) || "Untitled",
+      tags: services.tags.tagsOf(pageId),
+      ...cut(markdownOf(services, tree, q.anchors), q.maxChars, q.offset),
+    },
     tree,
   );
 }
@@ -441,12 +467,13 @@ const pageBody = z.object({
   project: z.string().optional(),
   parent: z.string().optional(),
   markdown: z.string().optional(),
+  tags: z.array(z.string()).optional(),
 });
 
 /**
  * Creates a page as the web forms do: a workspace page by default, a document
  * at the top of `project`'s library, or a page inside `parent` (any page),
- * after the existing ones, with optional Markdown content.
+ * after the existing ones, with optional Markdown content and tags.
  */
 export function createPage(services: AppServices, input: unknown) {
   const body = parse(pageBody, input);
@@ -466,6 +493,8 @@ export function createPage(services: AppServices, input: unknown) {
     );
     parentId = services.projects.get(projectId)!.libraryRootId;
   }
+  // Checked before anything is created.
+  const tags = (body.tags ?? []).map(asTag);
   const siblings = parentId ? services.blocks.getChildren(parentId) : services.blocks.listRootPages();
   const { blocks, warnings } = body.markdown ? blocksOf(services, body.markdown) : { blocks: [], warnings: [] };
   const id = crypto.randomUUID();
@@ -477,7 +506,28 @@ export function createPage(services: AppServices, input: unknown) {
   } catch (error) {
     throw new AgentError(422, "validation", error instanceof Error ? error.message : "The page couldn't be created");
   }
+  if (tags.length > 0) services.tags.change(id, { add: tags });
   return withWarnings({ ok: true as const, id: short(id) }, warnings);
+}
+
+const tagsBody = z.object({ id: z.string(), add: z.array(z.string()).optional(), remove: z.array(z.string()).optional() });
+
+/** Adds and removes tags on a page, a task's description or a project's home page, as the tag picker does. */
+export function setPageTags(services: AppServices, input: unknown) {
+  const { id, add = [], remove = [] } = parse(tagsBody, input);
+  if (add.length + remove.length === 0) throw new AgentError(422, "validation", "Give tags to `add` or to `remove`");
+  const tasks = allTasks(services);
+  const projects = services.projects.list();
+  const resolved = resolveId(id, [...allPages(services), ...tasks, ...projects].map((item) => item.id), "page, task or project");
+  const pageId =
+    tasks.find((task) => task.id === resolved)?.bodyPageId ??
+    projects.find((project) => project.id === resolved)?.homePageId ??
+    resolved;
+  try {
+    return { ok: true as const, tags: services.tags.change(pageId, { add, remove }) };
+  } catch (error) {
+    return toTagRefusal(error);
+  }
 }
 
 const transitionBody = z.object({

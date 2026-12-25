@@ -190,6 +190,23 @@ body {
   margin-top: 4px;
 }
 
+/* A page's tags, under its title. As tall read-only as with its button, so the page doesn't move. */
+.tag-picker {
+  box-sizing: content-box;
+  display: grid;
+  align-content: center;
+  min-height: 32px;
+}
+
+.document-page .tag-picker {
+  padding-bottom: 8px;
+}
+
+/* Room for the first tags, so the dialog doesn't grow under the pointer. */
+.tags-to-add {
+  min-height: 24px;
+}
+
 /* On the editable text in the editor, on the element around the text when read-only. */
 .editor-block > :is(p, h2, h3, h4, h5, h6, .block-heading-6) > .editable,
 .editor-block > :is(p, h2, h3, h4, h5, h6, .block-heading-6):not(:has(> .editable)) {

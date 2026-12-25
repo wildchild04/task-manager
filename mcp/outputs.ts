@@ -7,6 +7,8 @@ import { z } from "zod";
  */
 const response = <T extends z.ZodRawShape>(shape: T) => z.object(shape).passthrough();
 const warning = z.array(z.string()).optional();
+/** Optional only for an app older than this server, which doesn't send them. */
+const tags = z.array(z.string()).optional();
 const paging = { more: z.boolean(), cursor: z.string().optional() };
 const id = z.string();
 const summary = response({ id, fullId: id, kind: z.string(), state: z.string(), title: z.string() });
@@ -25,7 +27,7 @@ export const outputs = {
     transitions: z.array(z.string()),
     counts: response({ comments: z.number(), references: z.number(), findings: z.number().optional() }),
   }),
-  read_description: response({ markdown: z.string(), more: z.boolean(), offset: z.number().optional(), assets: z.array(response({ id, alt: z.string() })).optional() }),
+  read_description: response({ tags, markdown: z.string(), more: z.boolean(), offset: z.number().optional(), assets: z.array(response({ id, alt: z.string() })).optional() }),
   list_comments: response({ comments: z.array(response({ id, author: z.string(), markdown: z.string() })), ...paging }),
   list_references: response({ references: z.array(response({ kind: z.string(), id, title: z.string().optional(), missing: z.literal(true).optional() })), ...paging }),
   transition: response({ ok: z.literal(true), state: z.string(), work: id.optional() }),
@@ -35,10 +37,11 @@ export const outputs = {
   edit_finding: response({ ok: z.literal(true), warnings: warning }),
   delete_finding: ok,
   append_description: response({ ok: z.literal(true), warnings: warning }),
-  search_pages: response({ pages: z.array(response({ id, title: z.string(), place: z.string() })), ...paging }),
-  read_page: response({ title: z.string(), markdown: z.string(), more: z.boolean(), offset: z.number().optional(), assets: z.array(response({ id, alt: z.string() })).optional() }),
+  search_pages: response({ pages: z.array(response({ id, title: z.string(), place: z.string(), tags })), ...paging }),
+  read_page: response({ title: z.string(), tags, markdown: z.string(), more: z.boolean(), offset: z.number().optional(), assets: z.array(response({ id, alt: z.string() })).optional() }),
   read_page_asset: response({ id, type: z.string(), size: z.number(), width: z.number().optional(), height: z.number().optional() }),
   create_page: response({ ok: z.literal(true), id, warnings: warning }),
+  set_page_tags: response({ ok: z.literal(true), tags: z.array(z.string()) }),
   suggest: response({ ok: z.literal(true), id, warnings: warning }),
   suggest_action: response({ ok: z.literal(true), id }),
   get_suggestion: response({ id, action: z.string(), status: z.string(), place: z.string(), subject: z.string().optional(), revision: z.number(), note: z.string().optional(), feedback: z.array(response({ text: z.string(), at: z.string().optional() })).optional(), resolvedAt: z.string().optional() }),

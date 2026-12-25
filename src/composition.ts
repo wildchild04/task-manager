@@ -24,6 +24,7 @@ import { COMMENT_OWNER_KIND } from "~/domain/comments/types";
 import type { ReferenceableKinds } from "~/domain/tasks/referenceable";
 import { DomainSuggestedActions } from "~/domain/suggestions/suggested-actions";
 import { SuggestionService } from "~/domain/suggestions/suggestion.service";
+import { TagService } from "~/domain/tags/tag.service";
 import { TaskService, taskProtection } from "~/domain/tasks/task.service";
 import { TASK_OWNER_KIND } from "~/domain/tasks/types";
 import type { UnitOfWork } from "~/domain/unit-of-work";
@@ -34,6 +35,7 @@ import { MemoryCommentRepository } from "~/infra/memory/memory-comment.repositor
 import { MemoryContentRepository } from "~/infra/memory/memory-content.repository";
 import { MemoryProjectRepository } from "~/infra/memory/memory-project.repository";
 import { MemorySuggestionRepository } from "~/infra/memory/memory-suggestion.repository";
+import { MemoryTagRepository } from "~/infra/memory/memory-tag.repository";
 import { MemoryTaskRepository } from "~/infra/memory/memory-task.repository";
 import { MemoryUnitOfWork } from "~/infra/memory/memory-unit-of-work";
 import { migrate } from "~/infra/sqlite/migrate";
@@ -42,6 +44,7 @@ import { SqliteBlockRepository } from "~/infra/sqlite/sqlite-block.repository";
 import { SqliteCommentRepository } from "~/infra/sqlite/sqlite-comment.repository";
 import { SqliteProjectRepository } from "~/infra/sqlite/sqlite-project.repository";
 import { SqliteSuggestionRepository } from "~/infra/sqlite/sqlite-suggestion.repository";
+import { SqliteTagRepository } from "~/infra/sqlite/sqlite-tag.repository";
 import { SqliteTaskRepository } from "~/infra/sqlite/sqlite-task.repository";
 import { SqliteUnitOfWork } from "~/infra/sqlite/sqlite-unit-of-work";
 
@@ -60,6 +63,8 @@ export type AppServices = {
   comments: CommentService;
   suggestions: SuggestionService;
   chores: ChoreService;
+  /** Tags on pages, tasks' descriptions included. */
+  tags: TagService;
   dashboard: DashboardService;
   /** Uploaded images and other binary content. */
   content: ContentRepository;
@@ -115,6 +120,17 @@ function countWrites(store: UnitOfWork, blocks: BlockService): { uow: UnitOfWork
   return { uow, changes: feed };
 }
 
+/** Follows every block batch, whichever service applies it, with its effect on tags, as one write. */
+function keepTags(store: UnitOfWork, tags: TagService): void {
+  const { blocks } = store.repositories;
+  const apply = blocks.apply.bind(blocks);
+  blocks.apply = (batch, options) =>
+    store.run((repos) => {
+      apply(batch, options);
+      tags.afterBatch(repos, batch);
+    });
+}
+
 function buildServices(
   store: UnitOfWork,
   content: ContentRepository,
@@ -130,6 +146,12 @@ function buildServices(
     [PROJECT_OWNER_KIND]: (ownerId) => (repositories.projects.get(ownerId) ? ownerId : undefined),
     [TASK_OWNER_KIND]: (ownerId) => repositories.tasks.get(ownerId)?.projectId,
   };
+  const projectOfPage = (pageId: string) => {
+    const owner = blocks.rootOf(pageId)?.owner;
+    return owner ? resolvers[owner.kind]?.(owner.id) : undefined;
+  };
+  const tags = new TagService(uow, projectOfPage, options.now);
+  keepTags(store, tags);
   const comments = new CommentService(uow, options.newId, options.now);
   const tasks: TaskService = new TaskService(uow, referenceable(), {
     newId: options.newId,
@@ -162,6 +184,7 @@ function buildServices(
     comments,
     suggestions,
     chores,
+    tags,
     dashboard,
     content,
     dashboardSections,
@@ -207,6 +230,7 @@ export function createServices(
     tasks: new SqliteTaskRepository(db),
     comments: new SqliteCommentRepository(db),
     suggestions: new SqliteSuggestionRepository(db),
+    tags: new SqliteTagRepository(db),
   });
   const content =
     dbPath === ":memory:" ? new MemoryContentRepository(options.basePath) : new FsContentRepository(contentPath, options.basePath);
@@ -221,7 +245,9 @@ export function createInMemoryServices(options: ServiceOptions = {}): AppService
   const tasks = new MemoryTaskRepository();
   const comments = new MemoryCommentRepository();
   const suggestions = new MemorySuggestionRepository();
-  const uow = new MemoryUnitOfWork({ blocks, projects, tasks, comments, suggestions }, [blocks, projects, tasks, comments, suggestions]);
+  const tags = new MemoryTagRepository();
+  const repositories = { blocks, projects, tasks, comments, suggestions, tags };
+  const uow = new MemoryUnitOfWork(repositories, Object.values(repositories));
   const access = { accounts: new MemoryAccountRepository(), agentTokens: new MemoryAgentTokenRepository() };
   return buildServices(uow, new MemoryContentRepository(options.basePath), access, () => {}, options);
 }

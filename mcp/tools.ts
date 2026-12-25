@@ -149,7 +149,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     "read_description",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "A task's description as Markdown, cut at `maxChars` (default 2000). If `more` is true, call again with the returned `offset`. Pending suggestions show as `<suggestion …>` … `</suggestion>`. Uploaded images are listed in `assets` as { id, alt }: look at one with read_page_asset.",
+        "A task's description as { markdown, tags, assets? }, cut at `maxChars` (default 2000). If `more` is true, call again with the returned `offset`. Pending suggestions show as `<suggestion …>` … `</suggestion>`. Uploaded images are listed in `assets` as { id, alt }: look at one with read_page_asset.",
       inputSchema: { id, maxChars: maxChars(2000), offset, anchors },
     },
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/description`, rest),
@@ -260,8 +260,8 @@ export function createAgentServer(call: AgentCall): McpServer {
     "search_pages",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "Find project home pages, knowledge library and workspace pages whose title contains `query`. Returns at most `limit` (default 10) as { id, title, place }.",
-      inputSchema: { query: z.string(), limit: limit(10) },
+        "Find project home pages, knowledge library and workspace pages whose title contains `query`, then those with a tag starting with it. `tag` keeps only pages with exactly that tag; leave out `query` to list them all. Returns at most `limit` (default 10) as { id, title, place, tags }.",
+      inputSchema: { query: z.string().optional(), tag: z.string().optional().describe("Only pages with this tag"), limit: limit(10) },
     },
     (input) => run(call, "GET", "pages", input),
   );
@@ -270,7 +270,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     "read_page",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "A page or project home as { title, markdown, assets? }, cut at `maxChars` (default 2000). Give a page ID from search_pages or a project ID from list_projects; a project ID reads its home page. If `more` is true, call again with the returned `offset`. Pending suggestions show as `<suggestion …>` … `</suggestion>`. `assets` lists the page's uploaded images as { id, alt } (the whole page, in order): look at one with read_page_asset.",
+        "A page or project home as { title, tags, markdown, assets? }, cut at `maxChars` (default 2000). Give a page ID from search_pages or a project ID from list_projects; a project ID reads its home page. If `more` is true, call again with the returned `offset`. Pending suggestions show as `<suggestion …>` … `</suggestion>`. `assets` lists the page's uploaded images as { id, alt } (the whole page, in order): look at one with read_page_asset.",
       inputSchema: { id: z.string().describe("Page ID from search_pages, or project ID for its home page"), maxChars: maxChars(2000), offset, anchors },
     },
     ({ id, ...rest }) => run(call, "GET", `page/${enc(id)}`, rest),
@@ -297,16 +297,31 @@ export function createAgentServer(call: AgentCall): McpServer {
     "create_page",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
-        "Create a page titled `title`, with optional Markdown content (same as `comment`; mention with `@[Title](page:id)`). Where it goes: a workspace page by default; with `project`, a document at the top of that project's library; with `parent`, a page inside that page (workspace or library). Give `project` or `parent`, not both. It's added after the existing pages there. Returns { ok, id, warnings? }." +
+        "Create a page titled `title`, with optional Markdown content (same as `comment`; mention with `@[Title](page:id)`). Where it goes: a workspace page by default; with `project`, a document at the top of that project's library; with `parent`, a page inside that page (workspace or library). Give `project` or `parent`, not both. It's added after the existing pages there. `tags` are added to its tags; a page in a project already gets the project's name as one. Returns { ok, id, warnings? }." +
         MARKDOWN_NOTE,
       inputSchema: {
         title: z.string(),
         project: z.string().optional().describe("Project ID from list_projects: create in its knowledge library"),
         parent: z.string().optional().describe("Page ID from search_pages: create inside that page"),
         markdown: z.string().optional().describe("The page's content, in Markdown"),
+        tags: z.array(z.string()).optional().describe("Tags for the page (see set_page_tags)"),
       },
     },
     (input) => run(call, "POST", "pages", input),
+  );
+
+  registerTool(
+    "set_page_tags",
+    { annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      description:
+        "Add and remove tags on a page, a task's description or a project's home page; removals go first. Tags are lower-case text of 1 to 60 characters without commas. The kinds runbook, how-to, reference, design, decision, investigation, notes and status say what sort of document a page is: it has at most one, so adding one replaces the last, and a task's description takes none (its kind is the task's). Any other tag is a topic. Returns { ok, tags }, the page's tags afterwards.",
+      inputSchema: {
+        id: z.string().describe("Page ID from search_pages, task ID from list_tasks or project ID from list_projects"),
+        add: z.array(z.string()).optional(),
+        remove: z.array(z.string()).optional(),
+      },
+    },
+    (input) => run(call, "POST", "page-tags", input),
   );
 
   registerTool(

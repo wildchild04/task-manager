@@ -76,6 +76,21 @@ describe("page search", () => {
     expect(searchPages(services, "Review")[0]!.id).toBe(services.tasks.get("abcd-task")!.bodyPageId);
   });
 
+  it("finds pages, tasks and projects by the start of a tag, after title matches", () => {
+    services.blocks.apply([{ op: "insert", block: { id: "run", type: "page", content: [{ text: "Alarms today" }] }, parentId: null }]);
+    services.tags.change("wp", { add: ["alarms-old"] });
+    services.tags.change("auth", { add: ["alarms"] });
+    expect(globalSearch(services, "Alarms").map((r) => [r.href, r.matchedTag])).toEqual([
+      ["/pages/run", undefined],
+      ["/pages/auth", "alarms"],
+      ["/pages/wp", "alarms-old"],
+    ]);
+    expect(globalSearch(services, "larms-old")).toEqual([]);
+    // A task's kind counts as a tag, and a project's pages have its name.
+    expect(globalSearch(services, "work").map((r) => [r.href, r.matchedTag])).toEqual([["/tasks/W", "work"]]);
+    expect(globalSearch(services, "taskhub").map((r) => r.href)).toEqual(["/projects/P", "/pages/arch", "/tasks/W", "/pages/auth"]);
+  });
+
   it("limits results to 20 and ranks title matches by earliest position", () => {
     for (let i = 0; i < 25; i++) {
       services.blocks.apply([{ op: "insert", block: { id: `page-${i}`, type: "page", content: [{ text: `Needle ${i}` }] }, parentId: null }]);

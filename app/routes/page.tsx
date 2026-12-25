@@ -9,10 +9,12 @@ import { plainText } from "../blocks/view-model";
 import { Backlinks } from "../components/backlinks";
 import { ActionSuggestionBars } from "../components/action-suggestion-bar";
 import { DeletePageButton, DeletePageDialog } from "../components/delete-page";
+import { TagPicker } from "../components/tag-picker";
 import { NotFound } from "../components/not-found";
 import { PageEditor } from "../editor/page-editor";
 import { deletePage, editablePage, pageDeletion } from "../lib/page-edit.server";
 import { buildPageView, pageTrail } from "../lib/page-view.server";
+import { pageTagsView } from "../lib/page-tags.server";
 import { actionSuggestionItems } from "../lib/action-suggestions.server";
 import { pageBacklinks } from "../lib/backlinks.server";
 import { services } from "../lib/services.server";
@@ -21,7 +23,7 @@ import type { Route } from "./+types/page";
 
 export function loader({ params }: Route.LoaderArgs) {
   const page = buildPageView(services.blocks, params.pageId, services.suggestions, services.content);
-  if (!page) return data({ page: null, trail: [], editable: null, deletion: null, backlinks: [], actions: [] }, { status: 404 });
+  if (!page) return data({ page: null, trail: [], editable: null, deletion: null, backlinks: [], actions: [], tags: null }, { status: 404 });
   return {
     page,
     trail: pageTrail(services.blocks, services.projects, page.id),
@@ -29,6 +31,7 @@ export function loader({ params }: Route.LoaderArgs) {
     deletion: pageDeletion(services, page.id) ?? null,
     backlinks: pageBacklinks(services, page.id),
     actions: actionSuggestionItems(services, page.id),
+    tags: pageTagsView(services, page.id),
   };
 }
 
@@ -46,14 +49,19 @@ export function meta({ data }: Route.MetaArgs) {
 }
 
 export default function Page({ loaderData }: Route.ComponentProps) {
-  const { page, trail, editable, deletion, backlinks, actions } = loaderData;
+  const { page, trail, editable, deletion, backlinks, actions, tags } = loaderData;
   const hydrated = useHydrated();
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   if (!page) return <NotFound />;
   // The server renders the page read-only; the editor takes over in the browser.
   const editing = hydrated && editable;
   // An agent's suggested rename shows under the title; a suggested deletion by the delete button.
-  const renames = <ActionSuggestionBars items={actions} actions={["rename"]} />;
+  const afterTitle = (
+    <>
+      <ActionSuggestionBars items={actions} actions={["rename"]} />
+      {tags && <TagPicker key={tags.pageId} view={tags} />}
+    </>
+  );
 
   return (
     <article className="document-page">
@@ -79,14 +87,15 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           confirmDelete={(props) => deletion && <DeletePageDialog deletion={deletion} {...props} />}
         />
         {!(editing && editable.title) && (
-          <>
+          // One item of the stack: in the editor nothing separates the title from what follows it.
+          <div>
             <Typography variant="h1">{page.title.length > 0 ? <RichText value={page.title} /> : "Untitled"}</Typography>
-            {renames}
-          </>
+            {afterTitle}
+          </div>
         )}
       </Stack>
       {editing ? (
-        <PageEditor key={editable.id} page={editable} statusSlot={statusSlot} afterTitle={editable.title ? renames : undefined} />
+        <PageEditor key={editable.id} page={editable} statusSlot={statusSlot} afterTitle={editable.title ? afterTitle : undefined} />
       ) : (
         <MentionTargetsContext.Provider value={page.mentions}>
           <Blocks blocks={page.blocks} />

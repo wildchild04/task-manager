@@ -3,6 +3,8 @@ import { plainText } from "~/domain/blocks/text";
 import type { TreeNode } from "~/domain/blocks/types";
 import type { LibraryNode } from "~/domain/library/library.service";
 
+import type { TaskKind } from "~/domain/tasks/types";
+
 import { slugOfKind, TASK_LISTS } from "./format";
 
 /**
@@ -53,12 +55,19 @@ export function allPages(services: AppServices): PageMatch[] {
 
 /** Every task of every project, to mention or link to: its description page and its link. */
 export function allTasks(services: AppServices): PageMatch[] {
+  return tasksWithKind(services).map(({ page }) => page);
+}
+
+function tasksWithKind(services: AppServices): { page: PageMatch; kind: TaskKind }[] {
   return services.projects.list().flatMap((project) =>
     services.tasks.list(project.id).map((task) => ({
-      id: task.bodyPageId,
-      title: task.title || "Untitled",
-      place: `Task · ${TASK_LISTS[slugOfKind(task.kind)].singular} · ${project.title || "Untitled"}`,
-      href: `/tasks/${task.id}`,
+      kind: task.kind,
+      page: {
+        id: task.bodyPageId,
+        title: task.title || "Untitled",
+        place: `Task · ${TASK_LISTS[slugOfKind(task.kind)].singular} · ${project.title || "Untitled"}`,
+        href: `/tasks/${task.id}`,
+      },
     })),
   );
 }
@@ -77,22 +86,42 @@ export function searchPages(services: AppServices, query: string, limit = 50): P
     .map(({ page }) => page);
 }
 
-export type GlobalSearchResult = PageMatch & { matchedId?: string };
+export type GlobalSearchResult = PageMatch & { matchedId?: string; matchedTag?: string };
 
-/** Search navigable items by title or by the ID used in their route. */
+/** The tag a search finds a page by: the text itself, or the first that starts with it. */
+export const matchingTag = (tags: readonly string[], text: string): string | undefined =>
+  tags.includes(text) ? text : tags.find((tag) => tag.startsWith(text));
+
+/**
+ * Searches everything that can be opened by the ID in its route, its title and
+ * its tags (a task's kind counts as one), in that order.
+ */
 export function globalSearch(services: AppServices, query: string): GlobalSearchResult[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  return [...allPages(services), ...allTasks(services)]
-    .map((page) => {
-      const id = page.href.slice(page.href.lastIndexOf("/") + 1);
-      const idMatch = q.length >= 4 && id.toLowerCase().startsWith(q);
-      const at = page.title.toLowerCase().indexOf(q);
-      return { page: { ...page, id }, idMatch, exact: idMatch && id.toLowerCase() === q, at };
-    })
-    .filter(({ idMatch, at }) => idMatch || at >= 0)
-    .sort((a, b) => Number(b.idMatch) - Number(a.idMatch) || Number(b.exact) - Number(a.exact) ||
-      (a.idMatch ? 0 : a.at - b.at) || a.page.title.localeCompare(b.page.title) || a.page.href.localeCompare(b.page.href))
+  const tags = services.tags.byPage();
+  const tagsOf = (page: PageMatch) => tags.get(page.id) ?? [];
+  const found = [
+    ...allPages(services).map((page) => ({ page, tags: tagsOf(page) })),
+    ...tasksWithKind(services).map(({ page, kind }) => ({ page, tags: [kind, ...tagsOf(page)] })),
+  ].flatMap(({ page, tags }) => {
+    const id = page.href.slice(page.href.lastIndexOf("/") + 1);
+    const result = { ...page, id };
+    if (q.length >= 4 && id.toLowerCase().startsWith(q))
+      return [{ result: { ...result, matchedId: id }, group: 0, rank: id.toLowerCase() === q ? 0 : 1 }];
+    const at = page.title.toLowerCase().indexOf(q);
+    if (at >= 0) return [{ result, group: 1, rank: at }];
+    const matchedTag = matchingTag(tags, q);
+    return matchedTag ? [{ result: { ...result, matchedTag }, group: 2, rank: matchedTag === q ? 0 : 1 }] : [];
+  });
+  return found
+    .sort(
+      (a, b) =>
+        a.group - b.group ||
+        a.rank - b.rank ||
+        a.result.title.localeCompare(b.result.title) ||
+        a.result.href.localeCompare(b.result.href),
+    )
     .slice(0, 20)
-    .map(({ page, idMatch }) => ({ ...page, ...(idMatch ? { matchedId: page.id } : {}) }));
+    .map(({ result }) => result);
 }

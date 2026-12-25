@@ -58,7 +58,7 @@ describe("MCP server", () => {
     }
   });
 
-  it("offers the twenty-six tools, each describing its defaults", async () => {
+  it("offers the twenty-seven tools, each describing its defaults", async () => {
     const client = await connect(services);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -84,6 +84,7 @@ describe("MCP server", () => {
       "read_page_asset",
       "revise_suggestion",
       "search_pages",
+      "set_page_tags",
       "suggest",
       "suggest_action",
       "transition",
@@ -107,8 +108,8 @@ describe("MCP server", () => {
       expect(tool.annotations).toMatchObject({ openWorldHint: false, readOnlyHint: reads.has(tool.name) });
       if (!reads.has(tool.name)) {
         expect(tool.annotations).toMatchObject({
-          destructiveHint: ["edit_finding", "delete_finding", "revise_suggestion", "withdraw_suggestion"].includes(tool.name),
-          idempotentHint: ["edit_finding", "withdraw_suggestion"].includes(tool.name),
+          destructiveHint: ["edit_finding", "delete_finding", "revise_suggestion", "withdraw_suggestion", "set_page_tags"].includes(tool.name),
+          idempotentHint: ["edit_finding", "withdraw_suggestion", "set_page_tags"].includes(tool.name),
         });
       }
     }
@@ -176,6 +177,7 @@ describe("MCP server", () => {
         "GET page/page": { title: "Page", markdown: "", more: false },
         "GET page/page/asset/asset": { id: "asset", type: "image/png", size: 1, data: "AA==" },
         "POST pages": { ok: true, id: "page" },
+        "POST page-tags": { ok: true, tags: ["runbook"] },
         "POST suggest": { ok: true, id: "suggestion" },
         "POST suggest-action": { ok: true, id: "suggestion" },
         "GET suggestion/suggestion": { id: "suggestion", action: "insert", status: "pending", place: "page:page", revision: 1 },
@@ -199,7 +201,7 @@ describe("MCP server", () => {
       ["edit_finding", { id: "finding", markdown: "Edited" }], ["delete_finding", { id: "finding" }],
       ["append_description", { id: "task", markdown: "More" }], ["search_pages", { query: "Page" }],
       ["read_page", { id: "page" }], ["read_page_asset", { page: "page", asset: "asset" }],
-      ["create_page", { title: "Page" }], ["suggest", { page: "page", action: "insert" }],
+      ["create_page", { title: "Page" }], ["set_page_tags", { id: "page", add: ["runbook"] }], ["suggest", { page: "page", action: "insert" }],
       ["suggest_action", { action: "rename", project: "project" }], ["get_suggestion", { id: "suggestion" }],
       ["list_suggestions", {}], ["revise_suggestion", { id: "suggestion", note: "Revised" }],
       ["withdraw_suggestion", { id: "suggestion" }], ["get_markdown_guide", {}],
@@ -235,7 +237,7 @@ describe("MCP server", () => {
     expect(result.isError).toBeFalsy();
     const { id } = JSON.parse(text(result));
     const page = await client.callTool({ name: "read_page", arguments: { id } });
-    expect(JSON.parse(text(page))).toEqual({ title: "Architecture", markdown: "Three **layers**", more: false });
+    expect(JSON.parse(text(page))).toEqual({ title: "Architecture", tags: ["taskhub"], markdown: "Three **layers**", more: false });
   });
 
   it("suggests at an anchor and reports the status", async () => {
@@ -255,7 +257,7 @@ describe("MCP server", () => {
     services.blocks.apply([{ op: "insert", block: { id: "home-note", type: "paragraph", content: [{ text: "First idea" }] }, parentId: project.homePageId }]);
 
     const listed = JSON.parse(text(await client.callTool({ name: "search_pages", arguments: { query: "Taskhub" } })));
-    expect(listed.pages).toContainEqual({ id: project.homePageId.slice(0, 8), title: "Taskhub", place: "Project" });
+    expect(listed.pages).toContainEqual({ id: project.homePageId.slice(0, 8), title: "Taskhub", place: "Project", tags: ["taskhub"] });
     const read = JSON.parse(text(await client.callTool({ name: "read_page", arguments: { id: "proj0001", anchors: true } })));
     expect(read.markdown).toMatch(/^First idea \^home-not$/);
 

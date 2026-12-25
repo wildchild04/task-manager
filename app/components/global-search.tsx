@@ -60,7 +60,7 @@ export function GlobalSearch() {
         options={results.map((result) => ({
           value: result.href,
           label: result.title,
-          description: `${result.place}${result.matchedId ? ` · ${result.matchedId}` : ""}`,
+          description: `${result.place}${result.matchedId ? ` · ${result.matchedId}` : ""}${result.matchedTag ? ` · Tag: ${result.matchedTag}` : ""}`,
         }))}
         loading={status === "loading"}
         loadingText="Searching…"

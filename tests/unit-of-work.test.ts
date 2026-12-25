@@ -6,6 +6,7 @@ import { MemoryBlockRepository } from "~/infra/memory/memory-block.repository";
 import { MemoryCommentRepository } from "~/infra/memory/memory-comment.repository";
 import { MemorySuggestionRepository } from "~/infra/memory/memory-suggestion.repository";
 import { MemoryProjectRepository } from "~/infra/memory/memory-project.repository";
+import { MemoryTagRepository } from "~/infra/memory/memory-tag.repository";
 import { MemoryTaskRepository } from "~/infra/memory/memory-task.repository";
 import { MemoryUnitOfWork } from "~/infra/memory/memory-unit-of-work";
 import { migrate } from "~/infra/sqlite/migrate";
@@ -13,6 +14,7 @@ import { SqliteBlockRepository } from "~/infra/sqlite/sqlite-block.repository";
 import { SqliteCommentRepository } from "~/infra/sqlite/sqlite-comment.repository";
 import { SqliteSuggestionRepository } from "~/infra/sqlite/sqlite-suggestion.repository";
 import { SqliteProjectRepository } from "~/infra/sqlite/sqlite-project.repository";
+import { SqliteTagRepository } from "~/infra/sqlite/sqlite-tag.repository";
 import { SqliteTaskRepository } from "~/infra/sqlite/sqlite-task.repository";
 import { SqliteUnitOfWork } from "~/infra/sqlite/sqlite-unit-of-work";
 
@@ -22,7 +24,9 @@ function memory(): UnitOfWork {
   const tasks = new MemoryTaskRepository();
   const comments = new MemoryCommentRepository();
   const suggestions = new MemorySuggestionRepository();
-  return new MemoryUnitOfWork({ blocks, projects, tasks, comments, suggestions }, [blocks, projects, tasks, comments, suggestions]);
+  const tags = new MemoryTagRepository();
+  const repositories = { blocks, projects, tasks, comments, suggestions, tags };
+  return new MemoryUnitOfWork(repositories, Object.values(repositories));
 }
 
 function sqlite(): UnitOfWork {
@@ -34,6 +38,7 @@ function sqlite(): UnitOfWork {
     tasks: new SqliteTaskRepository(db),
     comments: new SqliteCommentRepository(db),
     suggestions: new SqliteSuggestionRepository(db),
+    tags: new SqliteTagRepository(db),
   });
 }
 
@@ -56,14 +61,16 @@ describe.each([
   it("rolls back every repository when the work throws after writing", () => {
     const uow = create();
     expect(() =>
-      uow.run(({ blocks, projects }) => {
+      uow.run(({ blocks, projects, tags }) => {
         blocks.apply([{ op: "insert", block: { id: "H", type: "page" }, owner: { kind: "project", id: "A" } }]);
         projects.insert(project);
+        tags.add("H", "design", "t");
         throw new Error("fail after writing");
       }),
     ).toThrow("fail after writing");
     expect(uow.repositories.blocks.getBlock("H")).toBeUndefined();
     expect(uow.repositories.projects.get("A")).toBeUndefined();
+    expect(uow.repositories.tags.all()).toEqual([]);
   });
 
   it("rejects asynchronous work", () => {
