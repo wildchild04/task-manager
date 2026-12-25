@@ -63,3 +63,29 @@ test("a long mention wraps inside an editor table cell", async ({ page, request 
   expect(dimensions.cellWidth).toBeLessThan(dimensions.available);
   expect(dimensions.tableWidth).toBeLessThanOrEqual(dimensions.available + 1);
 });
+
+test("wide content scrolls or wraps in its own block, never the window sideways", async ({ page, request }, testInfo) => {
+  const title = resourceName(testInfo, "Wide content");
+  const word = "withoutbreaks".repeat(30);
+  const cells = (text: string) => `| ${Array.from({ length: 14 }, (_, i) => `${text}${i}`).join(" | ")} |`;
+  const markdown = [
+    `# ${word}`,
+    word,
+    `- ${word}`,
+    `Some \`${word}\` inline`,
+    `${cells("Column ")}\n${cells("---").replace(/\d/g, "")}\n${cells("value")}`,
+    `\`\`\`ts\nconst x = "${word}";\n\`\`\``,
+    "## Second",
+  ].join("\n\n");
+  // In the sidebar too.
+  await agent(request, "pages", { title: resourceName(testInfo, word) });
+  await agent(request, "pages", { title, markdown });
+  await page.goto("/");
+  await page.getByRole("link", { name: title, exact: true }).first().click();
+  await expect(page.locator(".editor-code")).toBeVisible();
+  for (const width of [1440, 1280, 1000, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await expect.poll(sideways, `at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});

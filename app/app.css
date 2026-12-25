@@ -29,6 +29,12 @@ body {
   .workspace-shell-title, [data-page-shell] .account-email { display: none; }
 }
 
+/* A long word in a title wraps in the navigation (the sidebar, and the drawer on phones) instead of running over the page. */
+[data-page-shell="navigation"],
+.MuiDrawer-paper {
+  overflow-wrap: anywhere;
+}
+
 /* Document pages widen on large screens; other workspace screens keep their layout. */
 .MuiContainer-root:has(> .document-page) {
   max-width: none;
@@ -229,7 +235,7 @@ body {
   inset-block: 0;
 }
 
-.outline-rail > nav {
+.outline-rail > div {
   position: sticky;
   top: 80px;
   max-height: calc(100vh - 96px);
@@ -239,9 +245,6 @@ body {
 @media (min-width: 1440px) {
   .outline-rail { display: block; }
   .outline-box { display: none; }
-
-  /* The shell's main area scrolls nothing (the window does), but as a scroll container it would hold the list still. */
-  [data-page-shell="main"]:has(.outline-rail) { overflow: visible; }
 
   /* Beside a document, in the space it leaves free: half of the window without the navigation and the document. */
   .document-page .outline-rail {

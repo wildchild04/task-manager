@@ -25,7 +25,7 @@ Different from the source: one style instead of five, so no setting to choose; o
 
 ## External dependencies
 
-None required: `TableOfContents`, `Accordion`, `Dialog`, `TextField` and `List` exist. Two things to raise with the design system: `PageShell`'s main area is a scroll container that never scrolls, so nothing in it can be sticky (`app.css` undoes it where the list shows); and `TableOfContents` marks the active entry by colour only, without `aria-current`.
+`@wildchild/design-system` 0.6.6, which lets content in `PageShell` be sticky and marks the active entry of `TableOfContents` with `aria-current` and a bar.
 
 ## Impact
 

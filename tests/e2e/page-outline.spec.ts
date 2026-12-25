@@ -42,8 +42,7 @@ test.describe("on a wide window", () => {
     expect((await heading(page, "Stable IDs").boundingBox())!.y).toBeGreaterThan(64);
     expect(await caretBlock(page)).toBe("Stable IDs");
     expect(page.url()).toBe(url);
-    const current = await heading(page, "Stable IDs").evaluate((el) => el.closest("[data-block]")!.getAttribute("data-block"));
-    await expect(rail(page)).toHaveAttribute("data-current", current!);
+    await expect(rail(page).locator('[aria-current="location"]')).toHaveText("Stable IDs");
 
     // Still in view, and inside the window.
     const place = (await rail(page).boundingBox())!;

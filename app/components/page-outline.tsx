@@ -25,7 +25,7 @@ export function PageOutline({ headings, onGoTo }: { headings: readonly OutlineHe
   return (
     <>
       <div className="outline-rail">
-        <nav aria-label="On this page" data-current={current ?? undefined}>
+        <div>
           <TableOfContents
             title="On this page"
             sticky={false}
@@ -42,7 +42,7 @@ export function PageOutline({ headings, onGoTo }: { headings: readonly OutlineHe
               if (heading) choose(heading.id, event);
             }}
           />
-        </nav>
+        </div>
       </div>
       <nav className="outline-box" aria-label="Contents">
         <Accordion
