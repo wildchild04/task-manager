@@ -28,6 +28,8 @@ export type EditablePage = {
   /** The page's own content; sub-pages come without theirs. */
   tree: TreeNode;
   version: string;
+  /** The change number when it was read: a read older than a save doesn't have that save in it. */
+  seq: number;
   /** Whether the title is edited here (not for a project's home page). */
   title: boolean;
   /** How each reference block resolves, as the read-only view shows it. */
@@ -98,6 +100,7 @@ export function editablePage(services: AppServices, surface: EditSurface, id: st
     pageId: target.rootId,
     tree,
     version: treeVersion(tree),
+    seq: services.changes.current,
     title: target.title,
     references: referencesOf(view?.blocks ?? []),
     mentions: view?.mentions ?? {},

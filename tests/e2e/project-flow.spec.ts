@@ -132,7 +132,7 @@ test("the add button and formatting bar edit a block through visible controls", 
   await writeParagraphs(page, ["Format me"]);
   const paragraph = paragraphs(page);
   await paragraph.click();
-  await paragraph.press("Control+a");
+  await paragraph.press("ControlOrMeta+a");
 
   const formatting = page.getByRole("toolbar", { name: "Formatting" });
   await expect(formatting).toBeVisible();
@@ -143,6 +143,24 @@ test("the add button and formatting bar edit a block through visible controls", 
   await paragraph.click();
   await block.getByRole("button", { name: "Add a block below (Alt+click: above)" }).click();
   await expect(paragraphs(page)).toHaveCount(2);
+});
+
+test("select all takes the block's text, then every block, on a page with nothing left to save", async ({ page }, testInfo) => {
+  await createWorkspacePage(page, resourceName(testInfo, "Select all"));
+  await writeParagraphs(page, ["One", "Two"]);
+  await expect(page.getByRole("status", { name: "Saved" }).locator("svg")).toBeVisible();
+  await page.reload();
+  await expect(paragraphs(page)).toHaveText(["One", "Two"]);
+  const selected = () => page.evaluate(() => window.getSelection()?.toString());
+
+  // Retried until the editor is listening: before that, the browser selects the whole page itself.
+  await expect(async () => {
+    await paragraphs(page).nth(1).click();
+    await page.keyboard.press("ControlOrMeta+a");
+    expect(await selected()).toBe("Two");
+  }).toPass();
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(page.locator('[data-selected="true"]')).toHaveText(["One", "Two"]);
 });
 
 test("block-selection shortcuts duplicate selected blocks and undo restores the selection", async ({ page }, testInfo) => {

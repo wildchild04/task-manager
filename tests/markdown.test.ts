@@ -61,6 +61,48 @@ describe("blocks to Markdown", () => {
     expect(fromInlineMarkdown("@[Architecture](page:arch)", writer)).toEqual([{ text: "￼", mention: { pageId: "arch" } }]);
     expect(inlineToMarkdown([{ text: "￼", mention: { pageId: "arch", label: "Short" } }], reader)).toBe("@[Short](page:arch)");
   });
+  describe("brackets in a mention's label", () => {
+    const labelled = (label: string) => [{ text: "￼", mention: { pageId: "arch", label } }];
+
+    it("reads one level of brackets, and escaped ones", () => {
+      expect(fromInlineMarkdown("@[[Project] Add login](page:arch)", writer)).toEqual(labelled("[Project] Add login"));
+      expect(fromInlineMarkdown("@[a \\] b \\[](page:arch)", writer)).toEqual(labelled("a ] b ["));
+    });
+
+    it("round-trips any label, writing balanced ones literally", () => {
+      expect(inlineToMarkdown(labelled("[Project] Add login"), reader)).toBe("@[[Project] Add login](page:arch)");
+      for (const label of ["[P] x", "a ] b", "a [ b", "[a [b]] c", "[a](b)", "C:\\dir\\", "\\[x", "][", "a | b \\"])
+        expect(fromInlineMarkdown(inlineToMarkdown(labelled(label), reader), writer), label).toEqual(labelled(label));
+    });
+
+    it("round-trips a title with an unbalanced bracket as an unlabelled mention", () => {
+      const title = "Fix ] parsing";
+      const md = inlineToMarkdown([m("arch")], { ...reader, mentionTarget: () => ({ kind: "page", id: "arch", title }) });
+      expect(fromInlineMarkdown(md, { ...writer, findTarget: () => ({ pageId: "arch", href: "", title }) })).toEqual([m("arch")]);
+    });
+
+    it("keeps an unparseable mention as text, with a warning, and reads what follows", () => {
+      for (const broken of ["@[[a [b]] c](task:1a2b3c4d)", "@[a [b](task:1a2b3c4d)", "@[a] b](task:1a2b3c4d)", "@[a\\](task:1a2b3c4d)"]) {
+        const warnings: string[] = [];
+        const [block] = fromMarkdown(`Intro\n\n${broken} then @[Short](page:arch)`, writer, warnings);
+        expect(block).toBeDefined();
+        expect(fromInlineMarkdown(`${broken} then @[Short](page:arch)`, writer), broken).toEqual([{ text: `${broken} then ` }, ...labelled("Short")]);
+        expect(warnings, broken).toEqual([expect.stringMatching(/^Line 3: a mention's label .*kept as text$/)]);
+      }
+    });
+
+    it("doesn't warn about valid mentions, code, or a link after bracketed text", () => {
+      const warnings: string[] = [];
+      const text = "@[[P] x](page:arch) `@[a [b](page:arch)` @[note] see [docs](page:arch)";
+      fromMarkdown(text, writer, warnings);
+      expect(warnings).toEqual([]);
+      expect(fromInlineMarkdown("@[note] see [docs](page:arch)", writer)).toEqual([
+        { text: "@[note] see " },
+        { text: "docs", marks: [{ type: "link", href: "/pages/arch" }] },
+      ]);
+    });
+  });
+
   it("writes every block type, keeping lists together and nesting by indentation", () => {
     const md = toMarkdown(
       [

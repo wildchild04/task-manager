@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BlockService } from "~/domain/blocks/block.service";
 import { migrate } from "~/infra/sqlite/migrate";
-import { SqliteBlockRepository } from "~/infra/sqlite/sqlite-block.repository";
+import { SqliteBlockRepository, TREE_ROWS_SQL } from "~/infra/sqlite/sqlite-block.repository";
 
 import { blockRepositoryContract } from "./contract/block-repository.contract";
 
@@ -76,6 +76,12 @@ describe("sqlite: durable persistence", () => {
     });
     expect(() => outer()).toThrow("abort the unit of work");
     expect(blocks.getBlock("P")).toBeUndefined();
+  });
+
+  it("loads a tree by key, without scanning every block", () => {
+    const plan = open(tempDbPath()).prepare<[string], { detail: string }>(`EXPLAIN QUERY PLAN ${TREE_ROWS_SQL}`).all("P").map((row) => row.detail);
+    expect(plan.filter((detail) => /^SCAN (blocks|b)\b/.test(detail))).toEqual([]);
+    expect(plan).toContainEqual(expect.stringMatching(/^SEARCH blocks USING INDEX sqlite_autoindex_blocks_1 \(id=\?\)/));
   });
 
   it("enforces sibling order in the database itself", () => {

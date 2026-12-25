@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 import { agentHeaders, BASE_URL, DATABASE_PATH } from "./accounts";
-import { createWorkspacePage, paragraphs, resourceName, writeParagraphs } from "./helpers";
+import { caretToLineStart, createWorkspacePage, paragraphs, resourceName, writeParagraphs } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -198,7 +198,7 @@ test("arrows and clicks select an image, Backspace deletes it; alt text is edite
 
   // Backspace at the start of the block after it selects the image, keeping it; ↑ goes on to the text before.
   await paragraphs(page).nth(1).click();
-  await page.keyboard.press("Home");
+  await caretToLineStart(page);
   await page.keyboard.press("Backspace");
   await expect(block).toHaveAttribute("data-selected", "true");
   await page.keyboard.press("ArrowUp");
@@ -209,7 +209,7 @@ test("arrows and clicks select an image, Backspace deletes it; alt text is edite
   await page.keyboard.press("ArrowDown");
   await expect(block).toHaveAttribute("data-selected", "true");
   await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Home");
+  await caretToLineStart(page);
   await page.keyboard.type("?");
   expect(await outline(page)).toEqual(["text:Before!", "image", "text:?After"]);
 
@@ -222,6 +222,8 @@ test("arrows and clicks select an image, Backspace deletes it; alt text is edite
   await dialog.getByRole("textbox").fill("Server rack, front view");
   await dialog.getByRole("textbox").press("Enter");
   await expect(images(page).locator("img")).toHaveAttribute("alt", "Server rack, front view");
+  // The closing dialog hands focus back to the editor, which a frame later puts the caret in the text, for its keys.
+  await expect(page.locator(".page-editor .editable:focus")).toHaveCount(1);
   await page.keyboard.press("Control+z");
   await expect(images(page).locator("img")).toHaveAttribute("alt", "");
 

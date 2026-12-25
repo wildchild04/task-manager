@@ -114,7 +114,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 };
 
 /** Sends one batch to the edit endpoint. Refusals don't retry; network problems do. */
-async function sendBatch(page: EditablePage, batch: Operation[]): Promise<SendResult & { version?: string }> {
+async function sendBatch(page: EditablePage, batch: Operation[]): Promise<SendResult & { version?: string; seq?: number }> {
   // The change event for this save mustn't refresh the screen, even when it arrives before the answer.
   const saved = trackOwnSave();
   try {
@@ -131,7 +131,7 @@ async function sendBatch(page: EditablePage, batch: Operation[]): Promise<SendRe
     if (!response.ok) return { ok: false, retry: true };
     const body = (await response.json()) as { version: string; seq: number };
     saved(body.seq);
-    return { ok: true, version: body.version };
+    return { ok: true, version: body.version, seq: body.seq };
   } catch {
     return { ok: false, retry: true };
   } finally {
@@ -483,14 +483,16 @@ export function PageEditor({
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   const knownVersion = useRef(page.version);
-  // Versions this editor's own saves produced: a re-read showing one of them isn't a change made elsewhere.
-  const savedVersions = useRef(new Set<string>());
+  // Versions this editor has shown or saved, and the change number of its last save: a re-read older than that save,
+  // showing one of them, isn't a change made elsewhere. (A newer one is: deleting what was added brings a version back.)
+  const seenVersions = useRef(new Set<string>());
+  const savedSeq = useRef(0);
   // Content changed elsewhere arrived while edits were unsaved: re-read once they're saved.
   const missedChange = useRef(false);
   /** Makes the next re-read replace the content, whatever its version. */
   const forgetVersion = () => {
     knownVersion.current = "";
-    savedVersions.current.clear();
+    seenVersions.current.clear();
   };
   const restoreSelection = useRef(false);
   const composing = useRef(false);
@@ -565,8 +567,9 @@ export function PageEditor({
       send: async (batch) => {
         const result = await sendBatch(page, batch);
         if (result.ok && result.version) {
+          seenVersions.current.add(knownVersion.current).add(result.version);
           knownVersion.current = result.version;
-          savedVersions.current.add(result.version);
+          savedSeq.current = result.seq ?? 0;
           // A new title shows in the navigation, lists and breadcrumbs; a new or removed sub-page in the sidebar.
           const changesPages = batch.some(
             (op) =>
@@ -656,18 +659,18 @@ export function PageEditor({
 
   // Content changed elsewhere (another tab, an agent, a task's return): take it when nothing is waiting to be saved.
   useEffect(() => {
-    // An older version of this editor's own saves (a re-read that started before a later save) isn't news either.
-    if (page.version === knownVersion.current || savedVersions.current.has(page.version)) return;
+    // A version from before this editor's last save (a re-read that started before it) isn't news either.
+    if (page.version === knownVersion.current || (page.seq < savedSeq.current && seenVersions.current.has(page.version))) return;
     if (queue.dirty) {
       missedChange.current = true;
       return;
     }
     knownVersion.current = page.version;
-    savedVersions.current.clear();
+    seenVersions.current.clear();
     // With focus in the editor, the caret goes back into its block once the new content is drawn.
     if (rootRef.current?.contains(document.activeElement)) restoreSelection.current = true;
     editor.reset(stateFromTree(page.tree));
-  }, [page.version, page.tree, editor, queue]);
+  }, [page.version, page.seq, page.tree, editor, queue]);
 
   // Once the edits that held back a change from elsewhere are saved, re-read the page to show both.
   useEffect(() => {
@@ -1510,7 +1513,11 @@ export function PageEditor({
         // The block's text first; once it's all selected, every block of the page.
         const whole = Math.min(selection.anchor, selection.focus) === 0 && Math.max(selection.anchor, selection.focus) === length;
         if (editor.range || whole) editor.selectAll();
-        else editor.setSelection({ blockId: selection.blockId, anchor: 0, focus: length });
+        else {
+          // A caret move alone redraws nothing, so the page's selection is set here.
+          editor.setSelection({ blockId: selection.blockId, anchor: 0, focus: length });
+          writeSelection(root, editor.selection);
+        }
       } else if (mod && key === "z") {
         if (event.shiftKey) editor.redo();
         else editor.undo();
@@ -2120,25 +2127,27 @@ export function PageEditor({
           )}
           {afterTitle}
           {!hideBody && decided && (
-            <Alert
-              severity={decided.failed ? "error" : "success"}
-              role={decided.failed ? "alert" : "status"}
-              onClose={() => setDecided(null)}
-              actions={
-                decided.undo && (
-                  <Button
-                    size="small"
-                    variant="text"
-                    disabled={deciding}
-                    onClick={() => void sendDecision({ intent: "reopen", id: decided.undo! })}
-                  >
-                    Undo
-                  </Button>
-                )
-              }
-            >
-              {decided.message}
-            </Alert>
+            <div className="decision-alert">
+              <Alert
+                severity={decided.failed ? "error" : "success"}
+                role={decided.failed ? "alert" : "status"}
+                onClose={() => setDecided(null)}
+                actions={
+                  decided.undo && (
+                    <Button
+                      size="small"
+                      variant="text"
+                      disabled={deciding}
+                      onClick={() => void sendDecision({ intent: "reopen", id: decided.undo! })}
+                    >
+                      Undo
+                    </Button>
+                  )
+                }
+              >
+                {decided.message}
+              </Alert>
+            </div>
           )}
           {!hideBody && suggestions.views.length > 0 && (
             <div className="suggestions-bar">

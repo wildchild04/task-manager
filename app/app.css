@@ -125,8 +125,76 @@ body {
   position: absolute;
 }
 
+/*
+ * The space around a block's text, and the height of its first line (which the handle and "+" centre on). The space
+ * belongs to the text, not to a margin between blocks: a click there places the caret, and a dragged block still has
+ * a block under it. Set on every block, so nested ones don't inherit it.
+ */
 .editor-block {
+  --space-above: 0px;
+  --space-below: 0px;
+  --first-line: 26px;
   margin: 2px 0;
+}
+
+.block-list > .editor-block {
+  margin: 4px 0;
+}
+
+.editor-block:not(li):has(> p) {
+  --space-above: 5px;
+  --space-below: 5px;
+}
+
+/* Running text has more air between its lines than the design system's 24px, which suits labels and forms. */
+.editor-block > :is(p, blockquote),
+.editor-row > p {
+  line-height: 26px;
+}
+
+/* Quotes and dividers keep their space outside the quote's bar and the line. */
+.editor-block:has(> blockquote) { --space-above: 6px; --space-below: 6px; }
+.editor-block:has(> hr) { --space-above: 12px; --space-below: 12px; --first-line: 1px; }
+.editor-block:has(> :is(blockquote, hr)) { padding-block: var(--space-above) var(--space-below); }
+
+/* Headings stand closer to what they introduce than to what's before them. */
+.editor-block:has(> h2) { --space-above: 32px; --space-below: 4px; --first-line: 52px; }
+.editor-block:has(> h3) { --space-above: 28px; --space-below: 3px; --first-line: 44px; }
+.editor-block:has(> h4) { --space-above: 24px; --space-below: 2px; --first-line: 40px; }
+.editor-block:has(> h5) { --space-above: 20px; --space-below: 1px; --first-line: 36px; }
+.editor-block:has(> :is(h6, .block-heading-6)) { --space-above: 18px; --space-below: 0px; --first-line: 32px; }
+
+/*
+ * No hole at the top of the page, or between a heading and a smaller one right under it. The server's page has the
+ * <style> elements of components between blocks until the browser takes over, hence the ways around them.
+ */
+.editor-block:nth-child(1 of .editor-block):has(> :is(h2, h3, h4, h5, h6, .block-heading-6)),
+.editor-block:has(> h2) + .editor-block:has(> :is(h3, h4, h5, h6, .block-heading-6)),
+.editor-block:has(> h2) + style + .editor-block:has(> :is(h3, h4, h5, h6, .block-heading-6)),
+.editor-block:has(> h3) + .editor-block:has(> :is(h4, h5, h6, .block-heading-6)),
+.editor-block:has(> h3) + style + .editor-block:has(> :is(h4, h5, h6, .block-heading-6)),
+.editor-block:has(> h4) + .editor-block:has(> :is(h5, h6, .block-heading-6)),
+.editor-block:has(> h4) + style + .editor-block:has(> :is(h5, h6, .block-heading-6)),
+.editor-block:has(> h5) + .editor-block:has(> :is(h6, .block-heading-6)),
+.editor-block:has(> h5) + style + .editor-block:has(> :is(h6, .block-heading-6)) {
+  --space-above: 8px;
+}
+
+/* The page title stands apart from the text under it. */
+.document-page h1 {
+  padding-bottom: 8px;
+}
+
+/* Where the read-only page has its title, so it doesn't move when the editor takes over. */
+.document-page > .page-editor:has(> h1) {
+  margin-top: 4px;
+}
+
+/* On the editable text in the editor, on the element around the text when read-only. */
+.editor-block > :is(p, h2, h3, h4, h5, h6, .block-heading-6) > .editable,
+.editor-block > :is(p, h2, h3, h4, h5, h6, .block-heading-6):not(:has(> .editable)) {
+  box-sizing: content-box;
+  padding-block: var(--space-above) var(--space-below);
 }
 
 /* While blocks are selected, keys go to the editor itself, which shows no outline. */
@@ -147,7 +215,7 @@ body {
 .block-handle {
   position: absolute;
   /* The grip's centre on the centre of the block's first line. */
-  top: -3px;
+  top: calc(var(--space-above) + var(--first-line) / 2 - 15px);
   left: -30px;
   opacity: 0;
   transition: opacity 120ms;
@@ -171,7 +239,7 @@ body {
 /* The "+" sits left of the handle and shows with it. */
 .block-add {
   position: absolute;
-  top: -3px;
+  top: calc(var(--space-above) + var(--first-line) / 2 - 15px);
   left: -58px;
   opacity: 0;
   transition: opacity 120ms;
@@ -202,7 +270,7 @@ body {
   .block-list > .editor-block > .block-handle,
   .block-add,
   .block-list > .editor-block > .block-add {
-    top: -9px;
+    top: calc(var(--space-above) + var(--first-line) / 2 - 21px);
     left: auto;
   }
 
@@ -273,7 +341,7 @@ body {
   width: 36px;
   display: flex;
   justify-content: flex-start;
-  margin-top: -4px;
+  margin-top: -3px;
 }
 
 /* Pull the checkbox and arrow back by their own padding, so their icons line up with the text edge. */
@@ -349,18 +417,29 @@ body {
   text-decoration: underline;
 }
 
-/* Inline code in editable text looks like the design system's InlineCode, as pages show it read-only. */
-.editable code {
-  padding: 2px 4px;
+/*
+ * Inline code, editable and read-only (the design system's InlineCode, whose box is taller than a line of text):
+ * smaller than the text around it, so its box stays inside its line and off the words above and below.
+ */
+.editable code,
+.editor-block :not(pre) > code {
+  padding: 0.1em 0.35em;
   border: 1px solid var(--ds-outline-variant);
-  border-radius: var(--ds-corner);
+  border-radius: 4px;
   background: var(--ds-surface-container-high);
   color: var(--ds-on-surface);
   font-family: var(--ds-monospace);
-  font-size: inherit;
+  font-size: 0.875em;
+  line-height: 1;
   overflow-wrap: anywhere;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+/* Headings have less room between their text and the ends of their line. */
+:is(h1, h2, h3, h4, h5, h6, .block-heading-6) :is(.editable, span) > code,
+:is(h1, h2, h3, h4, h5, h6, .block-heading-6) .editable code {
+  padding-block: 0;
 }
 
 /* A mention of a page that no longer exists. */
@@ -416,6 +495,11 @@ body {
   margin-left: auto;
 }
 
+/* "Suggestion approved" and the like, under the title or a task's header. */
+.decision-alert {
+  margin: 12px 0 8px;
+}
+
 .suggestions-bar {
   display: flex;
   flex-wrap: wrap;
@@ -468,18 +552,20 @@ body {
 .editor-code .editable {
   display: block;
   min-height: 1.5em;
-  white-space: pre;
+  white-space: pre-wrap;
 }
 
-.editor-code-body { display: grid; }
+/* The coloured copy and the text share one cell, so both wrap at the same width. */
+.editor-code-body { display: grid; grid-template-columns: minmax(0, 1fr); }
 .editor-code-body > * { grid-area: 1 / 1; }
 .editor-code-highlight { pointer-events: none; overflow: hidden; }
-.editor-code-highlight .shiki-code, .editor-code-highlight .shiki-code pre { min-height: 1.5em; padding: 0; }
+.editor-code-highlight .shiki-code, .editor-code-highlight .shiki-code pre { min-height: 1.5em; }
 .editor-code .editor-code-body .editable { color: transparent; caret-color: var(--ds-on-surface); background: transparent; }
 .editor-code .editor-code-body .editable::selection { background: color-mix(in srgb, var(--ds-primary) 35%, transparent); color: transparent; }
 
-.shiki-code { overflow: auto; margin: 0; font-family: var(--ds-monospace); white-space: pre; }
-.shiki-code pre { margin: 0; padding: 12px; background: transparent !important; }
+/* Code takes its font from the code surface around it, and wraps long lines and words. */
+.shiki-code, .shiki-code pre, .shiki-code code { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.shiki-code pre { background: transparent !important; }
 
 /* A block a pending replace or delete would remove: marked in place like the box's "Removed" part. */
 .suggestion-removing {

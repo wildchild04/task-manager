@@ -109,3 +109,55 @@ test("the tab's own typing doesn't re-read the screen", async ({ page }, testInf
   await page.waitForTimeout(500);
   expect(rereads).toEqual([]);
 });
+
+test("a re-read that started before a save doesn't undo it on screen", async ({ page, request }, testInfo) => {
+  await createWorkspacePage(page, resourceName(testInfo, "Slow re-read"));
+  await page.reload();
+  await expect(page.locator(".page-editor")).toBeVisible();
+
+  // The page is re-read for a change elsewhere, but the answer (without what's typed next) arrives late.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let answered!: () => void;
+  const read = new Promise<void>((resolve) => (answered = resolve));
+  await page.route("**/*.data*", async (route) => {
+    const response = await route.fetch();
+    answered();
+    await held;
+    await route.fulfill({ response });
+  });
+  // Made once the tab follows changes: until then, nothing asks for the re-read.
+  await page.waitForTimeout(1_000);
+  await agent(request, "pages", { title: resourceName(testInfo, "Elsewhere"), markdown: "Text" });
+  await read;
+
+  await writeParagraphs(page, ["Kept"]);
+  await saved(page);
+  const late = page.waitForResponse((response) => response.url().includes(".data"));
+  release();
+  await (await late).finished();
+  // Long enough for the late answer to be drawn.
+  await page.waitForTimeout(500);
+  await expect(paragraphs(page)).toHaveText(["Kept"]);
+});
+
+test("a paragraph added here and deleted in another tab goes away here", async ({ page, context }, testInfo) => {
+  await createWorkspacePage(page, resourceName(testInfo, "Deleted elsewhere"));
+  // Saved with one paragraph, then with two: the deletion brings back exactly the first of those.
+  await writeParagraphs(page, ["Stays"]);
+  await saved(page);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Short-lived");
+  await saved(page);
+
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(async () => {
+    await paragraphs(other).nth(1).click();
+    await other.keyboard.press("Escape");
+    await expect(other.locator('[data-selected="true"]')).toHaveCount(1, { timeout: 1_000 });
+  }).toPass();
+  await other.keyboard.press("Backspace");
+  await expect(paragraphs(other)).toHaveText(["Stays"]);
+  await expect(paragraphs(page)).toHaveText(["Stays"]);
+});

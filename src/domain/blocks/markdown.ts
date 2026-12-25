@@ -66,6 +66,10 @@ export function codeSpan(code: string): string {
   return `${fence}${pad}${code}${pad}${fence}`;
 }
 
+/** A label as written in a mention: literal when it reads back as is, else with its brackets and backslashes escaped. */
+const mentionLabel = (label: string) =>
+  /^(?:\[[^[\]\\]*\]|[^[\]\\])*$/.test(label) && !label.includes("](") ? label : label.replace(/[[\]\\]/g, "\\$&");
+
 /**
  * Rich text as inline Markdown. Marks shared by consecutive spans are opened
  * once around all of them (`**a `b` c**`, not `**a ****`b`**** c**`): marks
@@ -74,7 +78,7 @@ export function codeSpan(code: string): string {
  */
 const mentionMarkdown = (pageId: string, label: string | undefined, reader: MarkdownReader) => {
   const target = reader.mentionTarget(pageId);
-  return target ? `@[${label ?? target.title}](${target.kind}:${target.id})` : "@[missing page]";
+  return target ? `@[${mentionLabel(label ?? target.title)}](${target.kind}:${target.id})` : "@[missing page]";
 };
 
 export function inlineToMarkdown(content: RichText, reader: MarkdownReader): string {
@@ -273,10 +277,40 @@ export function imageFromMarkdown(src: string, alt: string): ImageProps | null {
 
 // ----- Writing -----
 
+/** A mention; its label holds at most one level of `[...]`, and `\[`, `\]` and `\\` for the rest. */
+const MENTION = /@\[((?:\\[^]|\[(?:\\[^]|[^[\]\\])*\]|[^[\]\\])*)\]\((task|page):([^)\s]+)\)/;
+
+/**
+ * The first `@[…](task:id)` or `@[…](page:id)` on one line whose label can't be
+ * parsed: its brackets are unbalanced or nested too deep. Brackets that close
+ * the label earlier (`@[a] and [b](page:id)`) make the rest ordinary text.
+ */
+function brokenMention(text: string): { index: number; text: string } | null {
+  for (const { index } of text.matchAll(/@\[/g)) {
+    if (new RegExp(MENTION.source, "y").test(text.slice(index))) continue;
+    let depth = 1;
+    let closed = false;
+    for (let i = index + 2; i < text.length && text[i] !== "\n" && !text.startsWith("@[", i); i++) {
+      const escaped = text[i] === "\\";
+      if (escaped) i++;
+      if (text[i] === "[" && !escaped) depth++;
+      if (text[i] !== "]") continue;
+      if (!escaped) depth--;
+      const target = /^\]\((?:task|page):[^)\s]+\)/.exec(text.slice(i));
+      if (target) {
+        if (closed && depth >= 0) break;
+        return { index, text: text.slice(index, i + target[0].length) };
+      }
+      if (depth <= 0) closed = true;
+    }
+  }
+  return null;
+}
+
 const INLINE_PATTERNS: { kind: string; pattern: RegExp }[] = [
   // A run of backticks to the next run of the same length (CommonMark code spans).
   { kind: "code", pattern: /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/s },
-  { kind: "mention", pattern: /@\[([^\]]*)\]\((task|page):([^)\s]+)\)/ },
+  { kind: "mention", pattern: MENTION },
   { kind: "link", pattern: /\[([^\]]+)\]\(([^)\s]+)\)/ },
   { kind: "bold", pattern: /\*\*(.+?)\*\*/ },
   { kind: "strikethrough", pattern: /~~(.+?)~~/ },
@@ -300,6 +334,13 @@ export function fromInlineMarkdown(text: string, writer: MarkdownWriter, marks: 
       const match = pattern.exec(rest);
       if (match && (!best || match.index < best.match.index)) best = { kind, match };
     }
+    const broken = brokenMention(rest);
+    if (broken && (!best || broken.index < best.match.index)) {
+      const end = broken.index + broken.text.length;
+      out.push(span(rest.slice(0, end), marks));
+      rest = rest.slice(end);
+      continue;
+    }
     if (!best) {
       out.push(span(rest, marks));
       break;
@@ -318,7 +359,8 @@ export function fromInlineMarkdown(text: string, writer: MarkdownWriter, marks: 
         const target = writer.findTarget(match[2] as "page" | "task", match[3]!);
         if (target) {
           const kept = marks.filter((m) => !isLink(m));
-          out.push({ text: MENTION_TEXT, mention: { pageId: target.pageId, ...(match[1] !== target.title ? { label: match[1] } : {}) }, ...(kept.length ? { marks: kept } : {}) });
+          const label = match[1]!.replace(/\\([[\]\\])/g, "$1");
+          out.push({ text: MENTION_TEXT, mention: { pageId: target.pageId, ...(label !== target.title ? { label } : {}) }, ...(kept.length ? { marks: kept } : {}) });
         } else {
           out.push(span(match[0], marks));
         }
@@ -450,6 +492,10 @@ function lineWarnings(raw: string, number: number, allowedTags: readonly string[
     if (!allowedTags.includes(tag[1]!.toLowerCase()))
       warnings.push(`Line ${number}: HTML (<${tag[1]}>) isn't supported; kept as text`);
   }
+  for (let rest = text, broken = brokenMention(rest); broken; broken = brokenMention(rest)) {
+    warnings.push(`Line ${number}: a mention's label can't hold unbalanced or nested brackets (escape them as \\[ and \\]); kept as text`);
+    rest = rest.slice(broken.index + broken.text.length);
+  }
   return warnings;
 }
 
@@ -504,7 +550,7 @@ export const MARKDOWN_GUIDE = {
     { name: "code", markdown: "`text`, or `` a`b `` with longer backtick runs (and a space inside) when the code holds backticks" },
     { name: "underline", markdown: "<u>text</u>" },
     { name: "link", markdown: "[text](https://…), or [text](page:id) / [text](task:id) to link inside the app" },
-    { name: "mention", markdown: "@[Label](page:id) or @[Label](task:id); a label differing from the current title is kept" },
+    { name: "mention", markdown: "@[Label](page:id) or @[Label](task:id); a label differing from the current title is kept. It may hold one level of [brackets]; write any other bracket as \\[ or \\]" },
   ],
   unsupported: [
     { name: "Images without an http(s) URL", markdown: "![alt](chart.png) or ![alt](data:…)", kept: "as text, with a warning" },
@@ -512,6 +558,7 @@ export const MARKDOWN_GUIDE = {
     { name: "HTML", markdown: "<div>…</div> (anything but <u>, and <br> in table cells)", kept: "as text, with a warning" },
     { name: "Footnotes", markdown: "[^1]", kept: "as text, with a warning" },
     { name: "Tables without a separator row", markdown: "| a | b | with no |---| under it", kept: "as text, with a warning" },
+    { name: "Mentions with unbalanced or nested brackets", markdown: "@[[a [b]] c](task:id)", kept: "as text, with a warning" },
     { name: "Column alignment", markdown: "|:---:|", kept: "accepted and ignored" },
     { name: "Blocks inside table cells", markdown: "lists or code in a cell", kept: "as the cell's text" },
     { name: "Toggles", markdown: "▸ title (how toggles read)", kept: "as a paragraph" },

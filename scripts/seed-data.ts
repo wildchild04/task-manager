@@ -107,6 +107,62 @@ const showcase: Operation[] = [
   { op: "delete", id: id("doomed") },
 ];
 
+/** Text with `code` between backticks and **bold** between asterisks. */
+const rich = (value: string): RichText =>
+  value
+    .split(/(`[^`]+`|\*\*[^*]+\*\*)/)
+    .filter((part) => part !== "")
+    .map((part) =>
+      part.startsWith("`")
+        ? { text: part.slice(1, -1), marks: ["code"] }
+        : part.startsWith("**")
+          ? { text: part.slice(2, -2), marks: ["bold"] }
+          : { text: part },
+    );
+
+/** A long read, to judge spacing with: headings of every level, runs of paragraphs, and inline code on wrapped lines. */
+const reading: NewBlock[] = (
+  [
+    ["p", "This page is for judging how text reads: the space between paragraphs, around headings, and between the lines of a long paragraph. It has enough words for every paragraph to wrap at least once, whatever the width of the window."],
+    ["p", "A second paragraph follows straight after the first. The two should read as separate thoughts, without looking like separate sections."],
+    [1, "Getting started"],
+    ["p", "Install the packages with `npm ci`, then start the app with `npm run dev`. It keeps its data in `data/app.sqlite` unless `DATABASE_PATH` says otherwise, and creates the file the first time it runs. Sample pages come from `just seed`, which only adds what's missing, so it's safe to run again."],
+    ["p", "Short paragraph."],
+    ["p", "Another short one, with `inline code` in it."],
+    [2, "Configuration"],
+    ["p", "Settings are read from the environment. `TIME_ZONE` decides when a chore is due, `SECRET_KEY` encrypts the agents' tokens, and `CONTENT_PATH` is where uploaded images go. When `SECRET_KEY` is missing, tokens can still be created with `just account agent <name>`, but Settings can't show them again afterwards."],
+    ["p", "**Inline code on every line** is the hard case: `loadTree(rootId)` reads a page, `apply(batch)` changes it, `listRootPages()` finds the top level, `getChildren(id)` goes one level down, `treeVersion(tree)` tells whether anything changed, and `createServices()` puts all of them together. None of these boxes should touch the words above or below them."],
+    [3, "Where settings live"],
+    ["p", "A third-level heading sits closer to its text than to the paragraph before it, so it's clear which one it belongs to."],
+    [3, "A heading with `code` in it"],
+    ["p", "The box around the code should fit the heading's line as well as it fits a paragraph's."],
+    [2, "A heading right after another"],
+    [3, "With nothing between them"],
+    ["p", "Two headings in a row shouldn't leave a hole in the page."],
+    [1, "Lists between paragraphs"],
+    ["p", "A paragraph introducing a list:"],
+    ["ul", "The first item, short"],
+    ["ul", "The second item, long enough to wrap onto another line so the space inside an item can be compared with the space between items, with `code` in it"],
+    ["ul", "The third item"],
+    ["p", "And a paragraph after it, followed by steps:"],
+    ["ol", "Run `npm run typecheck`"],
+    ["ol", "Run `npm test`"],
+    ["ol", "Run `npm run build`"],
+    [4, "A fourth-level heading"],
+    ["p", "Deeper headings are for long pages. They still need some room above them."],
+    [5, "A fifth-level heading"],
+    ["p", "Text under the fifth level."],
+    [6, "A sixth-level heading"],
+    ["p", "Text under the sixth level, and the end of the page."],
+  ] as [number | "p" | "ul" | "ol", string][]
+).map(([kind, value], index) => ({
+  id: id(`reading-${index}`),
+  content: rich(value),
+  ...(typeof kind === "number"
+    ? { type: "heading", props: { level: kind } }
+    : { type: kind === "p" ? "paragraph" : kind === "ul" ? "bulleted_list_item" : "numbered_list_item" }),
+}));
+
 /** The sample project: tasks of every kind and state, chores, comments and library documents. */
 function seedProject(services: AppServices) {
   const projectId = "seed-project";
@@ -180,11 +236,19 @@ function seedProject(services: AppServices) {
   task("chore", "Tidy the knowledge library");
 }
 
-/** Seeds the workspace pages and the sample project, each only if missing. Returns what was added. */
-export function seed(services: AppServices): { pages: boolean; project: boolean } {
+/** Seeds the workspace pages, the long read and the sample project, each only if missing. Returns what was added. */
+export function seed(services: AppServices): { pages: boolean; reading: boolean; project: boolean } {
   const pages = !services.blocks.getBlock(id("welcome"));
   if (pages) services.blocks.apply([...welcome, ...showcase]);
+  const longRead = !services.blocks.getBlock(id("reading"));
+  if (longRead) {
+    const afterId = services.blocks.listRootPages().at(-1)?.id ?? null;
+    services.blocks.apply([
+      { op: "insert", block: { id: id("reading"), type: "page", content: text("Long read") }, parentId: null, afterId },
+      ...children(id("reading"), reading),
+    ]);
+  }
   const project = !services.projects.get("seed-project");
   if (project) seedProject(services);
-  return { pages, project };
+  return { pages, reading: longRead, project };
 }

@@ -54,6 +54,18 @@ function toSqlValue(key: keyof BlockRow, value: unknown) {
   return key === "props" || key === "content" ? JSON.stringify(value) : value;
 }
 
+/**
+ * A page's rows, down to (not into) nested pages. CROSS JOIN keeps SQLite's join
+ * order: each descendant looked up by key, instead of a scan of every block.
+ */
+export const TREE_ROWS_SQL = `
+  WITH RECURSIVE sub(id, type) AS (
+    SELECT id, type FROM blocks WHERE parent_id = ?
+    UNION ALL
+    SELECT b.id, b.type FROM blocks b JOIN sub ON b.parent_id = sub.id WHERE sub.type <> 'page'
+  )
+  SELECT blocks.* FROM sub CROSS JOIN blocks ON blocks.id = sub.id`;
+
 class SqliteRowStore implements RowStore {
   private readonly statements;
 
@@ -76,12 +88,7 @@ class SqliteRowStore implements RowStore {
         )
         .pluck(),
       treeRows: db.prepare<[string], SqlRow>(
-        `WITH RECURSIVE sub(id, type) AS (
-           SELECT id, type FROM blocks WHERE parent_id = ?
-           UNION ALL
-           SELECT b.id, b.type FROM blocks b JOIN sub ON b.parent_id = sub.id WHERE sub.type <> 'page'
-         )
-         SELECT blocks.* FROM blocks JOIN sub ON blocks.id = sub.id`,
+        TREE_ROWS_SQL,
       ),
       ownedRoots: db.prepare<[string, string], SqlRow>(
         "SELECT * FROM blocks WHERE owner_kind = ? AND owner_id = ? ORDER BY created_at, rowid",

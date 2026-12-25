@@ -1,0 +1,124 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+import { agent, openNewTask, resourceName } from "./helpers";
+
+/**
+ * Spec coverage:
+ * - page-viewer, block-editor: Long code lines wrap (read-only and while editing)
+ * - block-editor: Editing tables (the controls sit outside the table's sideways scroll)
+ * - agent-suggestions: Reviewing suggestions on a page (a wide table stays inside), Undoing an approval or rejection (spacing)
+ */
+
+const LONG_LINE = `const message = "${"a long line of code ".repeat(12)}";`;
+const LONG_WORD = `const id = "${"x".repeat(200)}";`;
+const CODE = `${LONG_LINE}\n${LONG_WORD}\nconst last = 1;`;
+const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
+const table = (columns: number) =>
+  [row(Array.from({ length: columns }, (_, i) => `H${i}`)), row(Array(columns).fill("---")), row(Array.from({ length: columns }, (_, i) => `\`identifier_${i}\``))].join("\n");
+
+async function openPage(page: Page, title: string) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await page.getByRole("link", { name: title, exact: true }).first().click();
+  await expect(page.locator(".page-editor")).toBeVisible();
+}
+
+const overflow = (locator: Locator) =>
+  locator.evaluate((element) => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));
+
+test("long code lines wrap while editing, with the colours under the text", async ({ page, request }, testInfo) => {
+  const title = resourceName(testInfo, "Wrapped code");
+  await agent(request, "pages", { title, markdown: `\`\`\`ts\n${CODE}\n\`\`\`` });
+  await openPage(page, title);
+  const block = page.locator(".editor-code");
+  await expect(block.locator(".shiki-code span[style]").first()).toBeAttached();
+  await expect.poll(() => overflow(block.locator("[data-code-editor-content]"))).toEqual({ x: 0, y: 0 });
+
+  // The last line's place shows whether the copy wrapped at the same points as the text.
+  const lastLine = (selector: string) =>
+    block.locator(selector).evaluate((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const nodes: Text[] = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+      const text = nodes.map((node) => node.data).join("");
+      let offset = text.indexOf("last");
+      const node = nodes.find((n) => (offset < n.data.length ? true : ((offset -= n.data.length), false)))!;
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.setEnd(node, offset + 1);
+      const { x, y } = range.getBoundingClientRect();
+      return { x: Math.round(x), y: Math.round(y) };
+    });
+  expect(await lastLine(".editor-code-highlight")).toEqual(await lastLine(".editable"));
+  await expect(block.locator(".editable")).toHaveText(CODE, { useInnerText: false });
+});
+
+test("a read-only code block has its language and copy button, and wraps long lines", async ({ page, request }, testInfo) => {
+  const title = resourceName(testInfo, "Read-only code");
+  const created = await agent(request, "pages", { title, markdown: "Text" });
+  await agent(request, "suggest", { page: created.id, action: "insert", markdown: `\`\`\`ts\n${CODE}\n\`\`\`` });
+  await openPage(page, title);
+  const code = page.getByLabel("builder: Suggests adding").getByRole("region", { name: "Code, ts" });
+  await expect(code.locator(".shiki-code span[style]").first()).toBeAttached();
+  await expect(code).toContainText("ts");
+  await expect(code.getByRole("button", { name: "Copy code" })).toBeVisible();
+  expect(await overflow(code.locator("[data-code-editor-content]"))).toEqual({ x: 0, y: 0 });
+  expect((await overflow(code.locator(".shiki-code"))).x).toBe(0);
+  expect((await code.locator(".shiki-code").innerText()).trimEnd()).toBe(CODE);
+});
+
+test("a table that fits has no scroll bar, and a wide one scrolls without its controls", async ({ page, request }, testInfo) => {
+  const title = resourceName(testInfo, "Table frames");
+  await agent(request, "pages", { title, markdown: `${table(3)}\n\nBetween\n\n${table(10)}` });
+  await openPage(page, title);
+  const frames = page.locator(".editor-table .MuiTableContainer-root");
+  await expect(frames).toHaveCount(2);
+  expect(await overflow(frames.first())).toEqual({ x: 0, y: 0 });
+
+  const wide = frames.nth(1);
+  expect((await overflow(wide)).x).toBeGreaterThan(0);
+  expect((await overflow(wide)).y).toBe(0);
+  const addRow = page.locator(".editor-table").nth(1).getByRole("button", { name: "+ Row" });
+  const before = await addRow.boundingBox();
+  await wide.evaluate((element) => element.scrollTo({ left: 300 }));
+  expect(await wide.evaluate((element) => element.scrollLeft)).toBe(300);
+  expect(await addRow.boundingBox()).toEqual(before);
+});
+
+test("a wide table in a suggestion scrolls inside it", async ({ page, request }, testInfo) => {
+  const title = resourceName(testInfo, "Wide suggestion");
+  const created = await agent(request, "pages", { title, markdown: "Text" });
+  await agent(request, "suggest", { page: created.id, action: "insert", markdown: table(10) });
+  await openPage(page, title);
+  const box = page.getByLabel("builder: Suggests adding");
+  const frame = box.locator(".MuiTableContainer-root");
+  await expect(frame).toBeVisible();
+  expect((await overflow(frame)).x).toBeGreaterThan(0);
+  const [outer, inner] = [await box.boundingBox(), await frame.boundingBox()];
+  expect(inner!.x).toBeGreaterThanOrEqual(outer!.x);
+  expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
+});
+
+test("the confirmation after a decision is spaced from what's around it", async ({ page, request }, testInfo) => {
+  const id = await openNewTask(page, resourceName(testInfo, "Alert project"), "Spaced alert");
+  await agent(request, "suggest", { task: id, action: "insert", markdown: "Approved text" });
+  await page.getByLabel("builder: Suggests adding").getByRole("button", { name: "Approve" }).click();
+  const alert = page.getByRole("status").filter({ hasText: "Suggestion approved" });
+  await expect(alert).toBeVisible();
+  const gaps = await alert.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const editor = element.closest(".page-editor")!;
+    let above = -Infinity;
+    let below = Infinity;
+    for (const other of editor.querySelectorAll("*")) {
+      if (element.contains(other) || other.contains(element) || other.closest(".visually-hidden, .block-handle, .block-add")) continue;
+      const rect = other.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 1) continue;
+      if (rect.bottom <= box.top + 1) above = Math.max(above, rect.bottom);
+      if (rect.top >= box.bottom - 1) below = Math.min(below, rect.top);
+    }
+    return { above: box.top - above, below: below - box.bottom };
+  });
+  expect(gaps.above).toBeGreaterThanOrEqual(8);
+  expect(gaps.below).toBeGreaterThanOrEqual(8);
+});

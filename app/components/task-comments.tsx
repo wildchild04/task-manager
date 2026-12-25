@@ -37,6 +37,7 @@ function draftPage(): EditablePage {
     pageId: root.block.id,
     tree: root,
     version: "draft",
+    seq: 0,
     title: false,
     references: {},
     mentions: {},

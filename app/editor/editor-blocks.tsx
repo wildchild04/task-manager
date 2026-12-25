@@ -553,6 +553,7 @@ function CodeBlockEditor({ block, actions }: { block: EditorBlock; actions: Bloc
   return (
     <BlockFrame block={block} className={removing ? "editor-code suggestion-removing" : "editor-code"}>
       <CodeEditorSurface
+        wrap="on"
         ariaLabel={language ? `Code block, ${language}` : "Code block"}
         copyText={plain(block.content)}
         language={

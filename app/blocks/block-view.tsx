@@ -3,6 +3,7 @@ import {
   Button,
   Callout,
   Checkbox,
+  CodeEditorSurface,
   createAppTheme,
   Divider,
   DocumentTable,
@@ -266,7 +267,14 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
       const language = String(block.props.language ?? "");
       return (
         <div className="editor-block">
-          <CodeHighlight code={plainText(block.content)} language={language} />
+          <CodeEditorSurface
+            wrap="on"
+            ariaLabel={language ? `Code, ${language}` : "Code"}
+            copyText={plainText(block.content)}
+            {...(language ? { language: <Typography variant="caption">{language}</Typography> } : {})}
+          >
+            <CodeHighlight code={plainText(block.content)} language={language} />
+          </CodeEditorSurface>
         </div>
       );
     }

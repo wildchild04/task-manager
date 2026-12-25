@@ -36,7 +36,7 @@ export async function saveTitle(page: Page, title: string) {
   // risking text that the browser inserted but the editor never received.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await titleBox.click();
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     const saved = page.waitForResponse((response) => response.url().endsWith("/api/edits") && response.ok(), { timeout: 2_000 });
     await page.keyboard.type(title);
     try {
@@ -48,6 +48,11 @@ export async function saveTitle(page: Page, title: string) {
     }
   }
   throw new Error("The new page title was not saved");
+}
+
+/** Moves the caret to its line's start. On a Mac, Home doesn't move it in Firefox; Cmd+← does in every browser. */
+export async function caretToLineStart(page: Page) {
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
 }
 
 export async function writeParagraphs(page: Page, values: string[]) {

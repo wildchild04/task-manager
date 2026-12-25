@@ -33,7 +33,7 @@ test("create work from a project home and exploration from its list", async ({ p
   await exploration.getByRole("button", { name: "Create", exact: true }).click();
   await expect(exploration).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Prune in winter" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "New exploration title" })).toBeVisible();
+  await expect(page.getByPlaceholder("Search explorations by title or state")).toBeVisible();
 });
 
 test("click a divider to select and delete it, then undo", async ({ page, request }, testInfo) => {
