@@ -25,6 +25,7 @@ export function readThemeCookie(cookieHeader: string | null): ThemeMode | null {
 function surfaceVariables(mode: ThemeMode): CSSProperties {
   const color = tokens.semantic.default[mode].color;
   return {
+    "--ds-page": color.background,
     "--ds-surface-lowest": color.surfaceContainerLowest,
     "--ds-outline-variant": color.outlineVariant,
     "--ds-on-surface-variant": color.onSurfaceVariant,

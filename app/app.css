@@ -218,9 +218,10 @@ body {
 
 /* ----- Table of contents ----- */
 
-/* Where going to a heading leaves it: below the top bar. */
-[id^="toc-"] {
-  scroll-margin-top: 72px;
+/* Where going to a heading or suggestion leaves it: below the top bar, and the bar for reviewing suggestions. */
+[id^="toc-"],
+.editor-body [data-block] {
+  scroll-margin-top: calc(72px + var(--review-bar, 0px));
 }
 
 .page-body {
@@ -257,6 +258,11 @@ body {
   /* A task's page fills its column, so its text makes room. */
   .page-body:not(.document-page *):has(> .outline-rail) { padding-inline-end: 264px; }
   .page-body:not(.document-page *) > .outline-rail { right: 0; width: 240px; }
+  /* There, the bar for reviewing suggestions reaches over it. */
+  .page-body:not(.document-page *) > .outline-rail > div {
+    top: calc(80px + var(--review-bar, 0px));
+    max-height: calc(100vh - 96px - var(--review-bar, 0px));
+  }
 }
 
 /* On the editable text in the editor, on the element around the text when read-only. */
@@ -579,7 +585,32 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
-  margin: 8px 0;
+  margin: 4px 0;
+  padding: 4px 0;
+  /* In view while the page scrolls, below the top bar. */
+  position: sticky;
+  top: 64px;
+  z-index: 3;
+  background: var(--ds-page);
+}
+
+/* On the block's top right corner, clear of its text; beside it where the page leaves room. */
+.suggestion-badges {
+  position: absolute;
+  top: -6px;
+  right: -14px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  user-select: none;
+}
+
+@media (min-width: 1180px) and (max-width: 1439px) {
+  .document-page .suggestion-badges {
+    top: 4px;
+    right: auto;
+    left: calc(100% + 8px);
+  }
 }
 
 /* A notification: its place on the first line, why on the second. */

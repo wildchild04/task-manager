@@ -236,8 +236,49 @@ function seedProject(services: AppServices) {
   task("chore", "Tidy the knowledge library");
 }
 
-/** Seeds the workspace pages, the long read and the sample project, each only if missing. Returns what was added. */
-export function seed(services: AppServices): { pages: boolean; reading: boolean; project: boolean } {
+/** A page long enough to scroll, with suggestions from two agents under different headings. */
+function seedSuggestions(services: AppServices) {
+  const pageId = id("suggestions");
+  const line = "Each section has a few lines, so the page scrolls and its suggestions are spread out. They can be approved, rejected or sent back like any other.";
+  const sections: [name: string, level: number, first: string][] = [
+    ["Goals", 1, "Keep every page readable without the app."],
+    ["Who it's for", 2, "One person, on one computer."],
+    ["Data model", 1, "A page is a tree of blocks."],
+    ["Stable IDs", 2, "A block keeps its ID when it moves."],
+    ["Naming", 3, "Names are lower case."],
+    ["Risks", 1, "The export might lose colours."],
+    ["Open questions", 1, "Which format comes first?"],
+  ];
+  const block = (name: string, part: string) => id(`suggestions-${name.toLowerCase().replace(/\W+/g, "-")}-${part}`);
+  const content = sections.flatMap(([name, level, first]): NewBlock[] => [
+    { id: block(name, "heading"), type: "heading", props: { level }, content: text(name) },
+    { id: block(name, "first"), type: "paragraph", content: text(first) },
+    ...Array.from({ length: 5 }, (_, i): NewBlock => ({ id: block(name, `line-${i}`), type: "paragraph", content: text(line) })),
+  ]);
+  const afterId = services.blocks.listRootPages().at(-1)?.id ?? null;
+  services.blocks.apply([
+    { op: "insert", block: { id: pageId, type: "page", content: text("Suggestions") }, parentId: null, afterId },
+    ...children(pageId, content),
+  ]);
+
+  const paragraph = (value: string) => [{ id: crypto.randomUUID(), type: "paragraph" as const, content: text(value) }];
+  const suggest = services.suggestions.suggest.bind(services.suggestions);
+  suggest({
+    pageId,
+    author: "builder",
+    action: "replace",
+    targetId: block("Goals", "first"),
+    blocks: paragraph("Keep every page readable without the app, as plain Markdown files."),
+    note: "Says how.",
+  });
+  suggest({ pageId, author: "critic", action: "insert", afterId: block("Data model", "line-1"), blocks: paragraph("A table is a block too, with its rows and cells inside it.") });
+  suggest({ pageId, author: "builder", action: "insert", afterId: block("Naming", "first"), blocks: paragraph("Except for people's names.") });
+  suggest({ pageId, author: "critic", action: "delete", targetId: block("Risks", "first"), note: "Fixed last week." });
+  suggest({ pageId, author: "critic", action: "insert", afterId: block("Risks", "line-3"), blocks: paragraph("Large images make exports slow.") });
+}
+
+/** Seeds the workspace pages, the long read, the suggestions page and the sample project, each only if missing. Returns what was added. */
+export function seed(services: AppServices): { pages: boolean; reading: boolean; suggestions: boolean; project: boolean } {
   const pages = !services.blocks.getBlock(id("welcome"));
   if (pages) services.blocks.apply([...welcome, ...showcase]);
   const longRead = !services.blocks.getBlock(id("reading"));
@@ -248,7 +289,9 @@ export function seed(services: AppServices): { pages: boolean; reading: boolean;
       ...children(id("reading"), reading),
     ]);
   }
+  const suggestions = !services.blocks.getBlock(id("suggestions"));
+  if (suggestions) seedSuggestions(services);
   const project = !services.projects.get("seed-project");
   if (project) seedProject(services);
-  return { pages, reading: longRead, project };
+  return { pages, reading: longRead, suggestions, project };
 }

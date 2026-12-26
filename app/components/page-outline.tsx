@@ -1,17 +1,45 @@
-import { Accordion, Dialog, Link, List, Stack, TableOfContents, TextField, Typography } from "@wildchild/design-system";
+import { Accordion, Chip, Dialog, Link, List, Stack, Switch, TableOfContents, TextField, Typography } from "@wildchild/design-system";
 import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 
 import { currentHeading, headingAnchor, type OutlineHeading } from "~/editor/outline";
+import { suggestionCount } from "~/editor/suggestion-marks";
 
 /** Goes to a heading. Without it (before the page is interactive), the entries are ordinary links to it. */
 type GoTo = (id: string) => void;
 
+/** How many suggestions wait in each heading's section; headings without any are left out. */
+type SectionCounts = ReadonlyMap<string, number>;
+
+function CountChip({ count }: { count: number }) {
+  return (
+    <Chip
+      size="small"
+      color="warning"
+      label={
+        <>
+          <span aria-hidden="true">{`✎ ${count}`}</span>
+          <span className="visually-hidden">{suggestionCount(count)}</span>
+        </>
+      }
+    />
+  );
+}
+
 /**
  * A page's table of contents: a list beside the text on wide windows, a
- * folded "Contents" box above it on others (`app.css` shows one of them).
+ * folded "Contents" box above it on others (`app.css` shows one of them), with
+ * how many suggestions each section has.
  * Nothing for a page with fewer than two headings.
  */
-export function PageOutline({ headings, onGoTo }: { headings: readonly OutlineHeading[]; onGoTo?: GoTo }) {
+export function PageOutline({
+  headings,
+  suggestions,
+  onGoTo,
+}: {
+  headings: readonly OutlineHeading[];
+  suggestions: SectionCounts;
+  onGoTo?: GoTo;
+}) {
   const current = useCurrentHeading(headings);
   if (headings.length < 2) return null;
   const top = Math.min(...headings.map((heading) => heading.level));
@@ -34,7 +62,8 @@ export function PageOutline({ headings, onGoTo }: { headings: readonly OutlineHe
             // The component indents from level 2 on.
             items={headings.map(({ id, text, level }) => ({
               id: headingAnchor(id),
-              label: text,
+              // The component takes only text.
+              label: suggestions.has(id) ? `${text} ✎ ${suggestions.get(id)}` : text,
               level: Math.min(6, level - top + 2) as OutlineHeading["level"],
             }))}
             onItemClick={(anchor, event) => {
@@ -56,7 +85,8 @@ export function PageOutline({ headings, onGoTo }: { headings: readonly OutlineHe
                     <div key={id} style={{ paddingInlineStart: `${level - top}em` }}>
                       <Link href={`#${headingAnchor(id)}`} onClick={(event) => choose(id, event)}>
                         {text}
-                      </Link>
+                      </Link>{" "}
+                      {suggestions.has(id) && <CountChip count={suggestions.get(id)!} />}
                     </div>
                   ))}
                 </Stack>
@@ -101,8 +131,22 @@ function useCurrentHeading(headings: readonly OutlineHeading[]): string | null {
   return current;
 }
 
+/** Whether a dialog is over the page. (The mobile navigation is one too, always there but hidden.) */
+export function dialogOpen(): boolean {
+  const dialogs = [...document.querySelectorAll('[aria-modal="true"], .MuiModal-root')];
+  return dialogs.some((dialog) => dialog.checkVisibility({ visibilityProperty: true }));
+}
+
 /** Cmd+Shift+O (Ctrl elsewhere) lists the page's headings, to filter by typing and go to one. */
-export function JumpToHeading({ headings, onGoTo }: { headings: readonly OutlineHeading[]; onGoTo: GoTo }) {
+export function JumpToHeading({
+  headings,
+  suggestions,
+  onGoTo,
+}: {
+  headings: readonly OutlineHeading[];
+  suggestions: SectionCounts;
+  onGoTo: GoTo;
+}) {
   const [open, setOpen] = useState(false);
   // Gone to once the dialog has closed, which gives the focus back to where it was.
   const chosen = useRef<string | null>(null);
@@ -120,9 +164,7 @@ export function JumpToHeading({ headings, onGoTo }: { headings: readonly Outline
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.key.toLowerCase() !== "o") return;
       event.preventDefault();
       event.stopPropagation();
-      // Not over another dialog. (The mobile navigation is one too, always there but hidden.)
-      const dialogs = [...document.querySelectorAll('[aria-modal="true"], .MuiModal-root')];
-      if (!dialogs.some((dialog) => dialog.checkVisibility({ visibilityProperty: true }))) setOpen(true);
+      if (!dialogOpen()) setOpen(true);
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
@@ -133,6 +175,7 @@ export function JumpToHeading({ headings, onGoTo }: { headings: readonly Outline
     <Dialog open title="Jump to heading" onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
       <JumpList
         headings={headings}
+        suggestions={suggestions}
         onChoose={(id) => {
           chosen.current = id;
           setOpen(false);
@@ -142,17 +185,28 @@ export function JumpToHeading({ headings, onGoTo }: { headings: readonly Outline
   );
 }
 
-function JumpList({ headings, onChoose }: { headings: readonly OutlineHeading[]; onChoose: GoTo }) {
+function JumpList({
+  headings,
+  suggestions,
+  onChoose,
+}: {
+  headings: readonly OutlineHeading[];
+  suggestions: SectionCounts;
+  onChoose: GoTo;
+}) {
+  const [onlySuggestions, setOnlySuggestions] = useState(false);
   const [query, setQuery] = useState("");
   const fieldRef = useRef<HTMLDivElement>(null);
   useEffect(() => fieldRef.current?.querySelector("input")?.focus(), []);
   const needle = query.trim().toLowerCase();
-  const found = headings.filter(({ text }) => text.toLowerCase().includes(needle));
+  const found = headings.filter(
+    ({ id, text }) => text.toLowerCase().includes(needle) && (!onlySuggestions || suggestions.has(id)),
+  );
 
   /** The arrows move between the field and the rows, which are buttons. */
   const onArrow = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const stops = [...event.currentTarget.querySelectorAll<HTMLElement>("input, [data-list-item-button]")];
+    const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), [data-list-item-button]')];
     const next = stops[stops.indexOf(document.activeElement as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1)];
     event.preventDefault();
     next?.focus();
@@ -175,10 +229,18 @@ function JumpList({ headings, onChoose }: { headings: readonly OutlineHeading[];
             onChoose(found[0].id);
           }}
         />
+        {(suggestions.size > 0 || onlySuggestions) && (
+          <Switch size="small" label="Only sections with suggestions" checked={onlySuggestions} onChange={setOnlySuggestions} />
+        )}
         {found.length > 0 ? (
           <List
             dense
-            items={found.map(({ id, text, level }) => ({ id, primary: text, secondary: `H${level}`, onClick: () => onChoose(id) }))}
+            items={found.map(({ id, text, level }) => ({
+              id,
+              primary: text,
+              secondary: suggestions.has(id) ? `H${level} · ✎ ${suggestionCount(suggestions.get(id)!)}` : `H${level}`,
+              onClick: () => onChoose(id),
+            }))}
           />
         ) : (
           <Typography variant="body2" color="text.secondary">

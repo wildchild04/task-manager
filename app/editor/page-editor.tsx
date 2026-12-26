@@ -12,7 +12,7 @@ import {
   Typography,
 } from "@wildchild/design-system";
 import type { CSSProperties, ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useBlocker, useNavigate, useRevalidator } from "react-router";
 
@@ -43,10 +43,12 @@ import { verticalNeighbour } from "~/editor/tables";
 import { Vim, type VimLayout, type VimMode } from "~/editor/vim";
 import { lastCharacter } from "~/editor/vim-motions";
 import { headingAnchor, headingsOf } from "~/editor/outline";
+import { countBySection, stepFrom, suggestionAnchor, suggestionCount, suggestionOrder } from "~/editor/suggestion-marks";
 
-import { SuggestionsContext } from "../blocks/block-view";
-import { JumpToHeading, PageOutline } from "../components/page-outline";
+import { SUGGESTION_LABELS, SuggestionsContext } from "../blocks/block-view";
+import { dialogOpen, JumpToHeading, PageOutline } from "../components/page-outline";
 import { postSuggestionDecision } from "../components/request-changes-dialog";
+import { type BadgeView, SuggestionBadgesContext } from "../components/suggestion-badge";
 import { MentionTargetsContext } from "../blocks/rich-text";
 import type { MentionTargets } from "../blocks/view-model";
 import type { EditablePage } from "../lib/page-edit.server";
@@ -868,6 +870,102 @@ export function PageEditor({
       requestChanges,
     };
   }, [page.suggestions, sendDecision, requestChanges]);
+
+  /** The suggestion last gone to, and where that left the page. */
+  const lastSuggestion = useRef<{ id: string; scrollY: number } | null>(null);
+  // Said to screen readers, as going to one only scrolls.
+  const [announced, setAnnounced] = useState("");
+
+  /** Puts a suggestion, or the block it's about, below the review bar and marks both for a moment. Opens the toggles around it. */
+  const goToSuggestion = useCallback(
+    (id: string) => {
+      const root = rootRef.current;
+      if (!root || !editor.state.blocks[id]) return;
+      const closedAround: string[] = [];
+      for (let at = getBlock(editor.state, id).parentId; at !== null; at = getBlock(editor.state, at).parentId) {
+        if (editor.closed.has(at)) closedAround.push(at);
+      }
+      if (closedAround.length > 0) flushSync(() => closedAround.forEach((toggle) => editor.toggleOpen(toggle)));
+
+      const elementOf = (blockId: string) => root.querySelector<HTMLElement>(`[data-block="${CSS.escape(blockId)}"]`);
+      const anchor = suggestionAnchor(editor.state, id);
+      elementOf(anchor)?.scrollIntoView({ block: "start" });
+      const color = getComputedStyle(root).getPropertyValue("--ds-warning").trim();
+      for (const blockId of new Set([anchor, id])) {
+        elementOf(blockId)?.animate(
+          [
+            { outline: `3px solid ${color}`, outlineOffset: "0px" },
+            { outline: `3px solid ${color}`, outlineOffset: "0px", offset: 0.6 },
+            { outline: "3px solid transparent", outlineOffset: "0px" },
+          ],
+          1600,
+        );
+      }
+      lastSuggestion.current = { id, scrollY: window.scrollY };
+      const order = suggestionOrder(editor.state);
+      const view = suggestions.byId[id];
+      if (view) setAnnounced(`Suggestion ${order.indexOf(id) + 1} of ${order.length}, ${view.author}: ${SUGGESTION_LABELS[view.action]}`);
+    },
+    [editor, suggestions.byId],
+  );
+
+  /** Goes to the next or previous suggestion from where the page is, or from the last one gone to if it hasn't scrolled since. */
+  const stepSuggestion = useCallback(
+    (direction: 1 | -1) => {
+      const root = rootRef.current;
+      const order = suggestionOrder(editor.state);
+      if (!root || order.length === 0) return;
+      const last = lastSuggestion.current;
+      // At the page's end several can't get as high as the bar, so their places don't tell which was gone to.
+      const from = last && Math.abs(window.scrollY - last.scrollY) <= 2 ? order.indexOf(last.id) : -1;
+      if (from >= 0) return goToSuggestion(order[(from + direction + order.length) % order.length]!);
+      let line = 0;
+      const tops = order.map((id) => {
+        // Inside a closed toggle, it's where the toggle is.
+        for (let at: string | null = suggestionAnchor(editor.state, id); at !== null; at = getBlock(editor.state, at).parentId) {
+          const element = root.querySelector<HTMLElement>(`[data-block="${CSS.escape(at)}"]`);
+          if (!element) continue;
+          line = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+          return element.getBoundingClientRect().top;
+        }
+        return Infinity;
+      });
+      goToSuggestion(order[stepFrom(tops, line, direction)]!);
+    },
+    [editor, goToSuggestion],
+  );
+
+  const reviewing = suggestions.views.length > 0 && !hideBody;
+  const reviewBarRef = useRef<HTMLDivElement>(null);
+  // The bar stays below the top bar, so what's gone to stops under it, however many lines it takes.
+  useLayoutEffect(() => {
+    const bar = reviewBarRef.current;
+    const root = rootRef.current;
+    if (!reviewing || !bar || !root) return;
+    const measure = () => root.style.setProperty("--review-bar", `${bar.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--review-bar");
+    };
+  }, [reviewing]);
+
+  // Cmd+Alt+] and Cmd+Alt+[ (Ctrl elsewhere), before the editor and Vim mode see them.
+  useEffect(() => {
+    if (!reviewing || page.surface === "comment") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const direction = event.code === "BracketRight" ? 1 : event.code === "BracketLeft" ? -1 : 0;
+      // AltGr counts as Ctrl+Alt on some keyboards, where it types characters.
+      if (!direction || !(event.metaKey || event.ctrlKey) || !event.altKey || event.shiftKey || event.getModifierState("AltGraph")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!dialogOpen()) stepSuggestion(direction);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [reviewing, page.surface, stepSuggestion]);
 
   // ----- Leaving with unsaved edits -----
 
@@ -2089,6 +2187,18 @@ export function PageEditor({
 
   const { state, closed } = editor;
   const headings = outline ? headingsOf(state, closed) : [];
+  const sectionCounts = countBySection(state, headings);
+  // A new value only when the suggestions change, so blocks re-render only then.
+  const badgeKey = suggestions.views.map(({ id }) => (state.blocks[id] ? `${id}:${suggestionAnchor(state, id)}` : "")).join(" ");
+  const badges = useMemo(() => {
+    const byBlock = new Map<string, BadgeView[]>();
+    for (const { id, author, action } of suggestions.views) {
+      if (!editor.state.blocks[id]) continue;
+      const anchor = suggestionAnchor(editor.state, id);
+      byBlock.set(anchor, [...(byBlock.get(anchor) ?? []), { id, author, label: SUGGESTION_LABELS[action] }]);
+    }
+    return { byBlock, goTo: goToSuggestion };
+  }, [badgeKey, suggestions.views, goToSuggestion]);
   const selectedRoots = editor.selectedRoots();
   // A new value only when the selection changes, so blocks re-render only then.
   const selectedKey = selectedRoots.join(" ");
@@ -2119,6 +2229,7 @@ export function PageEditor({
   return (
     <MentionTargetsContext.Provider value={mentionTargets}>
       <SuggestionsContext.Provider value={{ ...suggestions, busy: deciding }}>
+        <SuggestionBadgesContext.Provider value={badges}>
         <BlockSelectionContext.Provider value={blockSelection}>
         <ImageSourceContext.Provider value={imageSource}>
         <div
@@ -2174,11 +2285,22 @@ export function PageEditor({
               </Alert>
             </div>
           )}
-          {!hideBody && suggestions.views.length > 0 && (
-            <div className="suggestions-bar">
-              <Typography variant="body2" color="text.secondary">
-                {suggestions.views.length === 1 ? "1 suggestion to review" : `${suggestions.views.length} suggestions to review`}
-              </Typography>
+          {reviewing && (
+            <div className="suggestions-bar" ref={reviewBarRef}>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Typography variant="body2" color="text.secondary">
+                  {`${suggestionCount(suggestions.views.length)} to review`}
+                </Typography>
+                <Button size="small" variant="text" ariaLabel="Previous suggestion" onClick={() => stepSuggestion(-1)}>
+                  Previous
+                </Button>
+                <Button size="small" variant="text" ariaLabel="Next suggestion" onClick={() => stepSuggestion(1)}>
+                  Next
+                </Button>
+                <span className="visually-hidden" aria-live="polite">
+                  {announced}
+                </span>
+              </Stack>
               {suggestions.views.length > 1 && (
                 <Stack direction="row" spacing={1}>
                   <Button
@@ -2202,8 +2324,8 @@ export function PageEditor({
             </div>
           )}
           <div className="page-body" hidden={hideBody}>
-          {outline && !hideBody && <PageOutline headings={headings} onGoTo={goToHeading} />}
-          {outline && !hideBody && <JumpToHeading headings={headings} onGoTo={goToHeading} />}
+          {outline && !hideBody && <PageOutline headings={headings} suggestions={sectionCounts} onGoTo={goToHeading} />}
+          {outline && !hideBody && <JumpToHeading headings={headings} suggestions={sectionCounts} onGoTo={goToHeading} />}
           <div className="editor-body">
             {root.children.length === 0 ? (
               <button
@@ -2380,6 +2502,7 @@ export function PageEditor({
         </div>
         </ImageSourceContext.Provider>
         </BlockSelectionContext.Provider>
+        </SuggestionBadgesContext.Provider>
       </SuggestionsContext.Provider>
     </MentionTargetsContext.Provider>
   );

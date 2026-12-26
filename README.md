@@ -24,6 +24,8 @@ Everything needs signing in. The first visit, while there's no account, offers *
 
 Pages and task descriptions with two or more headings show a table of contents: beside the text on windows at least 1440px wide, in a folded "Contents" box above it on others. `Cmd+Shift+O` (`Ctrl+Shift+O` elsewhere) opens "Jump to heading".
 
+When agents have suggested changes, the bar above the text stays in view with **Previous** and **Next** (`Cmd+Alt+[` and `Cmd+Alt+]`, `Ctrl` elsewhere), which go through them. Each block concerned has a badge with the agent's initial, and the table of contents says how many wait in each section (✎ 2). "Suggestions" in the sample data is a page to try it on.
+
 ## Vim mode
 
 On desktop browsers, the terminal button in the header turns Vim mode on for page and task description editors (not titles or comments). It's off by default and remembered per browser, in local storage. The mode shows at the editor's bottom right.

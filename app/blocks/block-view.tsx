@@ -141,7 +141,7 @@ export const SuggestionsContext = createContext<{
   busy?: boolean;
 }>({});
 
-const SUGGESTION_LABELS = { insert: "Suggests adding", replace: "Suggests replacing", delete: "Suggests deleting" } as const;
+export const SUGGESTION_LABELS = { insert: "Suggests adding", replace: "Suggests replacing", delete: "Suggests deleting" } as const;
 
 /** What a suggestion's status shows: waiting for the agent, outdated, or revised since the human's feedback. */
 export function reviewStatus(suggestion: { state: string; outdated: boolean; answered: string | null }) {

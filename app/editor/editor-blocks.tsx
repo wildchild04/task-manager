@@ -12,6 +12,7 @@ import {
   TableFrame,
 } from "../blocks/block-view";
 import { MentionTargetsContext } from "../blocks/rich-text";
+import { SuggestionBadges } from "../components/suggestion-badge";
 import { CodeHighlight } from "../blocks/code-highlight";
 import type { ReferenceView } from "../blocks/view-model";
 import { CALLOUT_TONES, type CalloutTone, type ImageProps } from "~/domain/blocks/types";
@@ -151,6 +152,7 @@ function BlockFrame({
         </span>
       )}
       {handles && id !== undefined && <BlockHandle id={id} actions={handles} />}
+      {id !== undefined && <SuggestionBadges blockId={id} />}
       {children}
     </Tag>
   );
