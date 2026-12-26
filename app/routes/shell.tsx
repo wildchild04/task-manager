@@ -94,7 +94,13 @@ export default function Shell({ loaderData }: Route.ComponentProps) {
 
   const navigation = (
     <Stack spacing={2}>
-      <PageNavigation ariaLabel="Home" items={[{ ...item("Home", "/", pathname === "/"), icon: <Icon name="home" /> }]} />
+      <PageNavigation
+        ariaLabel="Workspace"
+        items={[
+          { ...item("Home", "/", pathname === "/"), icon: <Icon name="home" /> },
+          { ...item("Templates", "/templates", /^\/templates(\/|$)/.test(pathname)), icon: <Icon name="content_copy" /> },
+        ]}
+      />
       <Group
         label="Projects"
         href="/"

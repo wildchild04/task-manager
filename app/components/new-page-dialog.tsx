@@ -4,6 +4,7 @@ import { useFetcher } from "react-router";
 import type { ActionResult } from "../lib/forms.server";
 import { fieldError, FormDialog, lastValue } from "./form-dialog";
 import { Hidden } from "./task-actions";
+import { TemplateSelect } from "./template-select";
 
 /**
  * Creates a top-level workspace page from anywhere: posts to `/new`, which
@@ -22,6 +23,7 @@ export function NewPageDialog({ open, onClose }: { open: boolean; onClose: () =>
         defaultValue={lastValue(fetcher.data, "title")}
         {...fieldError(fetcher.data, "title")}
       />
+      <TemplateSelect target="page" result={fetcher.data} />
     </FormDialog>
   );
 }

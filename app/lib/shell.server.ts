@@ -4,6 +4,8 @@ import type { LibraryNode } from "~/domain/library/library.service";
 import { isTaskListSlug, slugOfKind, type TaskListSlug } from "./format";
 import { type NotificationItem, notificationsView } from "./home.server";
 import { workspacePageTree } from "./page-search.server";
+import type { TemplateOption } from "./templates";
+import { templateOptions } from "./templates.server";
 
 export type ProjectSection = "home" | TaskListSlug | "library";
 
@@ -24,6 +26,8 @@ export type ShellView = {
   pages: LibraryNode[];
   /** What waits for the human, for the notification bell. */
   notifications: NotificationItem[];
+  /** What the create dialogs offer to start from. */
+  templates: TemplateOption[];
 };
 
 /** Works out which project and section the URL belongs to. */
@@ -62,5 +66,6 @@ export function shellView(services: AppServices, pathname: string): ShellView {
     current: currentProject(services, pathname),
     pages: workspacePageTree(services),
     notifications: notificationsView(services),
+    templates: templateOptions(services),
   };
 }

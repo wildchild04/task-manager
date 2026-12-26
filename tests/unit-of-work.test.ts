@@ -8,6 +8,7 @@ import { MemorySuggestionRepository } from "~/infra/memory/memory-suggestion.rep
 import { MemoryProjectRepository } from "~/infra/memory/memory-project.repository";
 import { MemoryTagRepository } from "~/infra/memory/memory-tag.repository";
 import { MemoryTaskRepository } from "~/infra/memory/memory-task.repository";
+import { MemoryTemplateRepository } from "~/infra/memory/memory-template.repository";
 import { MemoryUnitOfWork } from "~/infra/memory/memory-unit-of-work";
 import { migrate } from "~/infra/sqlite/migrate";
 import { SqliteBlockRepository } from "~/infra/sqlite/sqlite-block.repository";
@@ -16,6 +17,7 @@ import { SqliteSuggestionRepository } from "~/infra/sqlite/sqlite-suggestion.rep
 import { SqliteProjectRepository } from "~/infra/sqlite/sqlite-project.repository";
 import { SqliteTagRepository } from "~/infra/sqlite/sqlite-tag.repository";
 import { SqliteTaskRepository } from "~/infra/sqlite/sqlite-task.repository";
+import { SqliteTemplateRepository } from "~/infra/sqlite/sqlite-template.repository";
 import { SqliteUnitOfWork } from "~/infra/sqlite/sqlite-unit-of-work";
 
 function memory(): UnitOfWork {
@@ -25,7 +27,8 @@ function memory(): UnitOfWork {
   const comments = new MemoryCommentRepository();
   const suggestions = new MemorySuggestionRepository();
   const tags = new MemoryTagRepository();
-  const repositories = { blocks, projects, tasks, comments, suggestions, tags };
+  const templates = new MemoryTemplateRepository();
+  const repositories = { blocks, projects, tasks, comments, suggestions, tags, templates };
   return new MemoryUnitOfWork(repositories, Object.values(repositories));
 }
 
@@ -39,6 +42,7 @@ function sqlite(): UnitOfWork {
     comments: new SqliteCommentRepository(db),
     suggestions: new SqliteSuggestionRepository(db),
     tags: new SqliteTagRepository(db),
+    templates: new SqliteTemplateRepository(db),
   });
 }
 

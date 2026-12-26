@@ -16,6 +16,10 @@ Settings come from the environment or `.env` (see `.env.example`): `DATABASE_PAT
 
 Everything needs signing in. The first visit, while there's no account, offers **Create your account** (an email and a password of at least 12 characters); that account owns everything in the app. Settings (the account menu at the top right) changes the password and registers agents. With `SECRET_KEY` set (`just secret-key` adds one to `.env`; at least 32 characters), agents' tokens are kept encrypted so Settings can show one again after your password, and `just account token <name>` prints it; keep the key out of backups of `data/`. Locked out: `just account password` sets a new password from the command line (inside the container when it's running) and signs out every browser.
 
+## Templates
+
+**Templates**, in the side navigation, keeps what new tasks and pages can start from: a body, and an optional title prefix such as `[bug]`. Each template applies to one kind of task or to pages, and every project shares them. Once there's one for what you're creating, the dialog offers it. Changing or deleting a template doesn't change what was already created from it. Agents can use templates but not change them.
+
 ## Finding your way in a page
 
 Pages and task descriptions with two or more headings show a table of contents: beside the text on windows at least 1440px wide, in a folded "Contents" box above it on others. `Cmd+Shift+O` (`Ctrl+Shift+O` elsewhere) opens "Jump to heading".

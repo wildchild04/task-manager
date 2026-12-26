@@ -2,6 +2,7 @@ import type { AppServices } from "~/composition";
 import type { LibraryNode } from "~/domain/library/library.service";
 
 import { type ActionResult, domainError, formValues, invalid } from "./forms.server";
+import { chosenTemplate } from "./templates.server";
 
 export type LibraryView = {
   project: { id: string; title: string };
@@ -42,14 +43,7 @@ export function createDocumentAction(services: AppServices, projectId: string, f
 
   const id = crypto.randomUUID();
   try {
-    services.blocks.apply([
-      {
-        op: "insert",
-        block: { id, type: "page", content: [{ text: values.title }] },
-        parentId,
-        afterId: services.blocks.getChildren(parentId).at(-1)?.id ?? null,
-      },
-    ]);
+    services.templates.createPage({ id, title: values.title, parentId, templateId: chosenTemplate(values) });
     return { ok: true, id };
   } catch (error) {
     return domainError(error, values);

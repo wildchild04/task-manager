@@ -37,7 +37,8 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `list_projects` | `{ projects: [{ id, fullId, title }] }`; `fullId` is the project page ID |
 | `create_project` | A project with its home page and knowledge library |
 | `list_tasks` | Filter by `project`, `kind`, `state`, `query`; `limit` (default 10), `cursor`. Each task has `fullId` for its page URL |
-| `create_task` | A task of any kind in a project, with a Markdown `description`; chores take `urgency` and `schedule`, updates `iteratesOn` |
+| `list_templates` | The templates new tasks and pages can start from; `appliesTo` keeps one task kind, or `page` |
+| `create_task` | A task of any kind in a project, with a Markdown `description`; chores take `urgency` and `schedule`, updates `iteratesOn`; `template` starts it from a template |
 | `get_task` | Summary: state, `transitions` you may apply now, `heldBy`, counts, `fullId` and `projectFullId` for page URLs |
 | `read_description` | The description as Markdown; `maxChars` (default 2000), `offset`, `anchors` (block IDs); uploaded images in `assets` |
 | `list_comments` | Newest first; `limit` (default 5), `cursor`, `maxChars` per comment (default 1000) |
@@ -53,7 +54,7 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `read_page` | A page as Markdown; `maxChars`, `offset`, `anchors` (block IDs); uploaded images in `assets` |
 | `read_page_asset` | An uploaded image from a page or description (`page` or `task`, and an `asset` ID from `assets`), as image content the agent can look at |
 | `set_page_tags` | Add and remove tags on a page, a task's description or a project's home page |
-| `create_page` | A page with Markdown content and `tags`: global in the workspace, in a project's library (`project`), or inside another page (`parent`) |
+| `create_page` | A page with Markdown content and `tags`: global in the workspace, in a project's library (`project`), or inside another page (`parent`); `template` starts it from a template |
 | `suggest` | Propose an insert, replace or delete in any page or description, at a block from `anchors`; a human approves or rejects it |
 | `suggest_action` | Propose renaming or deleting a project, page or task, a chore's schedule, or an ending transition (cancel work, tombstone an idea, cancel a chore series); a human approves or rejects it |
 | `list_suggestions` | Your own open suggestions, oldest first; `state: "changes_requested"` finds the ones the human asked you to change |

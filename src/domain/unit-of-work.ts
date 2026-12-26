@@ -4,6 +4,7 @@ import type { ProjectRepository } from "./projects/project.repository";
 import type { SuggestionRepository } from "./suggestions/suggestion.repository";
 import type { TagRepository } from "./tags/tag.repository";
 import type { TaskRepository } from "./tasks/task.repository";
+import type { TemplateRepository } from "./templates/template.repository";
 
 /** Every repository, bound to the same store so they can share a transaction. */
 export type Repositories = {
@@ -13,6 +14,7 @@ export type Repositories = {
   comments: CommentRepository;
   suggestions: SuggestionRepository;
   tags: TagRepository;
+  templates: TemplateRepository;
 };
 
 /**

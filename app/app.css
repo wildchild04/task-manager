@@ -471,6 +471,10 @@ body {
  * The design system's Dialog (v0.5.2) only makes room for a floating label when a field is its
  * direct child; a FormDialog's fields sit inside a <form>, so it still needs this.
  */
+.template-form {
+  max-width: 480px;
+}
+
 .dialog-fields {
   padding-top: 8px;
 }

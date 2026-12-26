@@ -58,7 +58,7 @@ describe("MCP server", () => {
     }
   });
 
-  it("offers the twenty-seven tools, each describing its defaults", async () => {
+  it("offers the twenty-eight tools, each describing its defaults", async () => {
     const client = await connect(services);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -79,6 +79,7 @@ describe("MCP server", () => {
       "list_references",
       "list_suggestions",
       "list_tasks",
+      "list_templates",
       "read_description",
       "read_page",
       "read_page_asset",
@@ -103,7 +104,7 @@ describe("MCP server", () => {
   it("annotates each tool's read and write behavior", async () => {
     const client = await connect(services);
     const { tools } = await client.listTools();
-    const reads = new Set(["list_projects", "list_tasks", "get_task", "read_description", "list_comments", "list_references", "list_findings", "search_pages", "read_page", "read_page_asset", "get_suggestion", "list_suggestions", "get_markdown_guide"]);
+    const reads = new Set(["list_projects", "list_tasks", "list_templates", "get_task", "read_description", "list_comments", "list_references", "list_findings", "search_pages", "read_page", "read_page_asset", "get_suggestion", "list_suggestions", "get_markdown_guide"]);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ openWorldHint: false, readOnlyHint: reads.has(tool.name) });
       if (!reads.has(tool.name)) {
@@ -161,6 +162,7 @@ describe("MCP server", () => {
         "GET projects": { projects: [{ id: "project", fullId: "project-full", title: "Project" }] },
         "POST projects": { ok: true, id: "project" },
         "GET tasks": { tasks: [{ id: "task", fullId: "task-full", kind: "work", state: "todo", title: "Task" }], more: false },
+        "GET templates": { templates: [{ id: "template", name: "Bug", appliesTo: "work", titlePrefix: "[bug]" }] },
         "POST tasks": { ok: true, id: "task", state: "todo" },
         "GET task/task": { id: "task", fullId: "task-full", kind: "work", state: "todo", title: "Task", project: "project", projectFullId: "project-full", transitions: [], counts: { comments: 0, references: 0 } },
         "GET task/task/description": { markdown: "", more: false },
@@ -193,7 +195,7 @@ describe("MCP server", () => {
     const client = new Client({ name: "test", version: "1" });
     await client.connect(clientSide);
     const calls: [string, Record<string, unknown>][] = [
-      ["list_projects", {}], ["create_project", { title: "Project" }], ["list_tasks", {}],
+      ["list_projects", {}], ["create_project", { title: "Project" }], ["list_tasks", {}], ["list_templates", { appliesTo: "work" }],
       ["create_task", { project: "project", kind: "work", title: "Task" }], ["get_task", { id: "task" }],
       ["read_description", { id: "task" }], ["list_comments", { id: "task" }], ["list_references", { id: "task" }],
       ["transition", { id: "task", name: "start" }], ["comment", { id: "task", markdown: "Hi" }],

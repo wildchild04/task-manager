@@ -18,6 +18,7 @@ export const outputs = {
   list_projects: response({ projects: z.array(response({ id, fullId: id, title: z.string() })) }),
   create_project: response({ ok: z.literal(true), id }),
   list_tasks: response({ tasks: z.array(summary), ...paging }),
+  list_templates: response({ templates: z.array(response({ id, name: z.string(), appliesTo: z.string(), titlePrefix: z.string().optional() })) }),
   create_task: response({ ok: z.literal(true), id, state: z.string(), warnings: warning }),
   get_task: response({
     ...summary.shape,

@@ -1,14 +1,16 @@
 import type { AppServices } from "~/composition";
 import { COMMENT_OWNER_KIND } from "~/domain/comments/types";
 import { TASK_OWNER_KIND } from "~/domain/tasks/types";
+import { TEMPLATE_OWNER_KIND } from "~/domain/templates/types";
 import type { ResolvedEntity } from "~/domain/tasks/types";
 
 export const commentHref = (taskId: string, commentId: string) => `/tasks/${taskId}#comment-${commentId}`;
 
-/** Where a block is shown: its task page (body or comment), or the nearest page that contains it. */
+/** Where a block is shown: its task page (body or comment), its template, or the nearest page that contains it. */
 function blockHref(services: AppServices, blockId: string): string | undefined {
   const owner = services.blocks.rootOf(blockId)?.owner;
   if (owner?.kind === TASK_OWNER_KIND) return `/tasks/${owner.id}`;
+  if (owner?.kind === TEMPLATE_OWNER_KIND) return `/templates/${owner.id}`;
   if (owner?.kind === COMMENT_OWNER_KIND) {
     const comment = services.comments.get(owner.id);
     return comment && commentHref(comment.taskId, comment.id);

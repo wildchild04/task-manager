@@ -27,6 +27,8 @@ import { SuggestionService } from "~/domain/suggestions/suggestion.service";
 import { TagService } from "~/domain/tags/tag.service";
 import { TaskService, taskProtection } from "~/domain/tasks/task.service";
 import { TASK_OWNER_KIND } from "~/domain/tasks/types";
+import { templateProtection, TemplateService } from "~/domain/templates/template.service";
+import { TEMPLATE_OWNER_KIND } from "~/domain/templates/types";
 import type { UnitOfWork } from "~/domain/unit-of-work";
 import { FsContentRepository } from "~/infra/fs/fs-content.repository";
 import { MemoryAccountRepository, MemoryAgentTokenRepository } from "~/infra/memory/memory-account.repository";
@@ -37,6 +39,7 @@ import { MemoryProjectRepository } from "~/infra/memory/memory-project.repositor
 import { MemorySuggestionRepository } from "~/infra/memory/memory-suggestion.repository";
 import { MemoryTagRepository } from "~/infra/memory/memory-tag.repository";
 import { MemoryTaskRepository } from "~/infra/memory/memory-task.repository";
+import { MemoryTemplateRepository } from "~/infra/memory/memory-template.repository";
 import { MemoryUnitOfWork } from "~/infra/memory/memory-unit-of-work";
 import { migrate } from "~/infra/sqlite/migrate";
 import { SqliteAccountRepository, SqliteAgentTokenRepository } from "~/infra/sqlite/sqlite-account.repository";
@@ -46,6 +49,7 @@ import { SqliteProjectRepository } from "~/infra/sqlite/sqlite-project.repositor
 import { SqliteSuggestionRepository } from "~/infra/sqlite/sqlite-suggestion.repository";
 import { SqliteTagRepository } from "~/infra/sqlite/sqlite-tag.repository";
 import { SqliteTaskRepository } from "~/infra/sqlite/sqlite-task.repository";
+import { SqliteTemplateRepository } from "~/infra/sqlite/sqlite-template.repository";
 import { SqliteUnitOfWork } from "~/infra/sqlite/sqlite-unit-of-work";
 
 /** Protection hooks registered by owning domains, keyed by owner kind. */
@@ -53,6 +57,7 @@ const hooks: ProtectionHooks = {
   [PROJECT_OWNER_KIND]: projectProtection,
   [TASK_OWNER_KIND]: taskProtection,
   [COMMENT_OWNER_KIND]: commentProtection,
+  [TEMPLATE_OWNER_KIND]: templateProtection,
 };
 
 export type AppServices = {
@@ -65,6 +70,8 @@ export type AppServices = {
   chores: ChoreService;
   /** Tags on pages, tasks' descriptions included. */
   tags: TagService;
+  /** What new tasks and pages can start from. */
+  templates: TemplateService;
   dashboard: DashboardService;
   /** Uploaded images and other binary content. */
   content: ContentRepository;
@@ -152,6 +159,7 @@ function buildServices(
   };
   const tags = new TagService(uow, projectOfPage, options.now);
   keepTags(store, tags);
+  const templates = new TemplateService(uow, options.newId, options.now);
   const comments = new CommentService(uow, options.newId, options.now);
   const tasks: TaskService = new TaskService(uow, referenceable(), {
     newId: options.newId,
@@ -185,6 +193,7 @@ function buildServices(
     suggestions,
     chores,
     tags,
+    templates,
     dashboard,
     content,
     dashboardSections,
@@ -231,6 +240,7 @@ export function createServices(
     comments: new SqliteCommentRepository(db),
     suggestions: new SqliteSuggestionRepository(db),
     tags: new SqliteTagRepository(db),
+    templates: new SqliteTemplateRepository(db),
   });
   const content =
     dbPath === ":memory:" ? new MemoryContentRepository(options.basePath) : new FsContentRepository(contentPath, options.basePath);
@@ -246,7 +256,8 @@ export function createInMemoryServices(options: ServiceOptions = {}): AppService
   const comments = new MemoryCommentRepository();
   const suggestions = new MemorySuggestionRepository();
   const tags = new MemoryTagRepository();
-  const repositories = { blocks, projects, tasks, comments, suggestions, tags };
+  const templates = new MemoryTemplateRepository();
+  const repositories = { blocks, projects, tasks, comments, suggestions, tags, templates };
   const uow = new MemoryUnitOfWork(repositories, Object.values(repositories));
   const access = { accounts: new MemoryAccountRepository(), agentTokens: new MemoryAgentTokenRepository() };
   return buildServices(uow, new MemoryContentRepository(options.basePath), access, () => {}, options);

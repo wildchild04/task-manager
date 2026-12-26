@@ -22,6 +22,8 @@ export default [
     route("projects/:projectId/:list", "routes/task-list.tsx"),
     route("tasks/:taskId", "routes/task.tsx"),
     route("pages/:pageId", "routes/page.tsx"),
+    route("templates", "routes/templates.tsx"),
+    route("templates/:templateId", "routes/template.tsx"),
     route("settings", "routes/settings.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),

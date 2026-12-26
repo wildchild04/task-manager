@@ -112,10 +112,22 @@ export function createAgentServer(call: AgentCall): McpServer {
   );
 
   registerTool(
+    "list_templates",
+    { annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "List the templates new tasks and pages can start from. They are shared by every project, and each applies to one task kind or to pages. Returns every one as { templates: [{ id, name, appliesTo, titlePrefix? }] }. Pass an ID or name as `template` to create_task or create_page.",
+      inputSchema: {
+        appliesTo: z.enum(["exploration", "update", "work", "chore", "page"]).optional().describe("Only templates for this task kind, or for pages"),
+      },
+    },
+    (input) => run(call, "GET", "templates", input),
+  );
+
+  registerTool(
     "create_task",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
-        "Create a task in a project, in its kind's first state. `description` is Markdown (same as `comment`). Chores take `urgency` and `schedule`; updates take `iteratesOn` (a done work task). Returns { ok, id, state, warnings? }." +
+        "Create a task in a project, in its kind's first state. `description` is Markdown (same as `comment`). Chores take `urgency` and `schedule`; updates take `iteratesOn` (a done work task). `template` starts it from a template for its kind (see list_templates): the template's blocks come before `description`, and its title prefix is added unless the title already starts with it. Returns { ok, id, state, warnings? }." +
         MARKDOWN_NOTE,
       inputSchema: {
         project: z.string().describe("Project ID from list_projects"),
@@ -130,6 +142,7 @@ export function createAgentServer(call: AgentCall): McpServer {
             'Chores only. One of: { type: "time", time: "HH:mm" }, { type: "date", date: "YYYY-MM-DD", time }, { type: "timer", minutes }, { type: "frequency", every: "daily" | "weekly" | "monthly", time, weekday? (1 = Monday, weekly), dayOfMonth? (monthly) }, { type: "interval", amount, unit: "minutes" | "hours" | "days" | "weeks" }',
           ),
         iteratesOn: z.string().optional().describe("Updates only: the done work task's ID"),
+        template: z.string().optional().describe("Template ID or name from list_templates; it must apply to `kind`"),
       },
     },
     (input) => run(call, "POST", "tasks", input),
@@ -297,7 +310,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     "create_page",
     { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
-        "Create a page titled `title`, with optional Markdown content (same as `comment`; mention with `@[Title](page:id)`). Where it goes: a workspace page by default; with `project`, a document at the top of that project's library; with `parent`, a page inside that page (workspace or library). Give `project` or `parent`, not both. It's added after the existing pages there. `tags` are added to its tags; a page in a project already gets the project's name as one. Returns { ok, id, warnings? }." +
+        "Create a page titled `title`, with optional Markdown content (same as `comment`; mention with `@[Title](page:id)`). Where it goes: a workspace page by default; with `project`, a document at the top of that project's library; with `parent`, a page inside that page (workspace or library). Give `project` or `parent`, not both. It's added after the existing pages there. `tags` are added to its tags; a page in a project already gets the project's name as one. `template` starts it from a template for pages (see list_templates): the template's blocks come before `markdown`, and its title prefix is added unless the title already starts with it. Returns { ok, id, warnings? }." +
         MARKDOWN_NOTE,
       inputSchema: {
         title: z.string(),
@@ -305,6 +318,7 @@ export function createAgentServer(call: AgentCall): McpServer {
         parent: z.string().optional().describe("Page ID from search_pages: create inside that page"),
         markdown: z.string().optional().describe("The page's content, in Markdown"),
         tags: z.array(z.string()).optional().describe("Tags for the page (see set_page_tags)"),
+        template: z.string().optional().describe("Template ID or name from list_templates; it must apply to pages"),
       },
     },
     (input) => run(call, "POST", "pages", input),

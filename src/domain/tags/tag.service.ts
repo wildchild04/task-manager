@@ -4,6 +4,7 @@ import { PROJECT_OWNER_KIND } from "../projects/types";
 import type { TaskKind } from "../tasks/types";
 import { TASK_OWNER_KIND } from "../tasks/types";
 import type { Repositories, UnitOfWork } from "../unit-of-work";
+import { TEMPLATE_OWNER_KIND } from "../templates/types";
 import { isKindTag, KIND_TAGS, normalizeTag, projectTag, TagError } from "./tags";
 
 export type TagChange = { add?: readonly string[]; remove?: readonly string[] };
@@ -51,11 +52,11 @@ export class TagService {
     return owner?.kind === TASK_OWNER_KIND ? this.uow.repositories.tasks.get(owner.id)?.kind : undefined;
   }
 
-  /** Whether a block is a page people open: not a block of content, a comment or a library's hidden root. */
+  /** Whether a block is a page people open: not a block of content, a comment, a template's body or a library's hidden root. */
   taggable(pageId: string): boolean {
     const { blocks, projects } = this.uow.repositories;
     const page = blocks.getBlock(pageId);
-    if (page?.type !== "page") return false;
+    if (page?.type !== "page" || page.owner?.kind === TEMPLATE_OWNER_KIND) return false;
     return page.owner?.kind !== PROJECT_OWNER_KIND || projects.get(page.owner.id)?.homePageId === pageId;
   }
 

@@ -6,6 +6,7 @@ import type { TaskKind, TaskSummary } from "~/domain/tasks/types";
 
 import { formatDateTime, stateColor, stateLabel, TASK_LISTS, type TaskListSlug } from "./format";
 import { type ActionResult, domainError, type FieldErrors, formValues, invalid } from "./forms.server";
+import { chosenTemplate } from "./templates.server";
 
 type Filter = { value: string; label: string; states: readonly string[] | "all" };
 
@@ -149,6 +150,7 @@ export function createTaskAction(
     projectId,
     kind,
     title: values.title ?? "",
+    templateId: chosenTemplate(values),
   };
   if (kind === "update") {
     if (!values.iteratesOn) errors.iteratesOn = "Choose the done work this update iterates on";

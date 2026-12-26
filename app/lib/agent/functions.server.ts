@@ -21,6 +21,8 @@ import type { ActionPayload } from "~/domain/suggestions/types";
 import { normalizeTag, TagError } from "~/domain/tags/tags";
 import { TaskError } from "~/domain/tasks/errors";
 import { kinds } from "~/domain/tasks/kinds";
+import { wrongTarget } from "~/domain/templates/template.service";
+import { TEMPLATE_TARGETS, TemplateError, type TemplateTarget } from "~/domain/templates/types";
 import { TASK_KINDS, TASK_OWNER_KIND, type Actor, type TaskSummary } from "~/domain/tasks/types";
 
 import { allPages, matchingTag } from "../page-search.server";
@@ -65,6 +67,11 @@ const toAgentError = (error: unknown): never => {
     if (error.code === "not_found") throw new AgentError(404, "not_found", error.message);
     throw new AgentError(422, "validation", error.message);
   }
+  throw error;
+};
+
+const toTemplateRefusal = (error: unknown): never => {
+  if (error instanceof TemplateError) throw new AgentError(error.code === "not_found" ? 404 : 422, error.code, error.message);
   throw error;
 };
 
@@ -409,6 +416,33 @@ export function readPage(services: AppServices, id: string, input: unknown) {
   );
 }
 
+// ----- Templates -----
+
+/** The templates agents can create from, grouped by what they apply to. */
+export function listTemplates(services: AppServices, input: unknown) {
+  const { appliesTo } = parse(z.object({ appliesTo: z.enum(TEMPLATE_TARGETS).optional() }), input);
+  return {
+    templates: services.templates.list(appliesTo).map(({ id, name, appliesTo, titlePrefix }) => ({
+      id: short(id),
+      name,
+      appliesTo,
+      ...(titlePrefix ? { titlePrefix } : {}),
+    })),
+  };
+}
+
+/** The template an agent means: a name among those for the target, or an ID or prefix. It must apply to the target. */
+function findTemplate(services: AppServices, given: string, target: TemplateTarget): string {
+  const templates = services.templates.list();
+  const named = templates.filter((template) => template.name.toLowerCase() === given.trim().toLowerCase());
+  const template =
+    named.find((template) => template.appliesTo === target) ??
+    named[0] ??
+    services.templates.get(resolveId(given, templates.map(({ id }) => id), "template"))!;
+  if (template.appliesTo !== target) toTemplateRefusal(wrongTarget(template));
+  return template.id;
+}
+
 // ----- Writes -----
 
 const createBody = z.object({
@@ -419,9 +453,10 @@ const createBody = z.object({
   urgency: urgencySchema.optional(),
   schedule: z.unknown().optional(),
   iteratesOn: z.string().optional(),
+  template: z.string().optional(),
 });
 
-/** Creates a task as the web forms do, with an optional Markdown description. */
+/** Creates a task as the web forms do, with an optional Markdown description, after the template's blocks if one is given. */
 export function createTask(services: AppServices, input: unknown) {
   const body = parse(createBody, input);
   const title = body.title.trim();
@@ -438,6 +473,7 @@ export function createTask(services: AppServices, input: unknown) {
     "project",
   );
   const iteratesOn = body.iteratesOn ? findTask(services, body.iteratesOn).id : undefined;
+  const templateId = body.template === undefined ? undefined : findTemplate(services, body.template, body.kind);
   const { blocks, warnings } = body.description ? blocksOf(services, body.description) : { blocks: [], warnings: [] };
   try {
     const task = services.tasks.create({
@@ -446,6 +482,7 @@ export function createTask(services: AppServices, input: unknown) {
       kind: body.kind,
       title,
       ...(iteratesOn ? { iteratesOn } : {}),
+      ...(templateId ? { templateId } : {}),
       ...(body.kind === "chore"
         ? {
             attributes: {
@@ -468,12 +505,14 @@ const pageBody = z.object({
   parent: z.string().optional(),
   markdown: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  template: z.string().optional(),
 });
 
 /**
  * Creates a page as the web forms do: a workspace page by default, a document
  * at the top of `project`'s library, or a page inside `parent` (any page),
- * after the existing ones, with optional Markdown content and tags.
+ * after the existing ones, with optional Markdown content (after the
+ * template's blocks, if one is given) and tags.
  */
 export function createPage(services: AppServices, input: unknown) {
   const body = parse(pageBody, input);
@@ -495,14 +534,11 @@ export function createPage(services: AppServices, input: unknown) {
   }
   // Checked before anything is created.
   const tags = (body.tags ?? []).map(asTag);
-  const siblings = parentId ? services.blocks.getChildren(parentId) : services.blocks.listRootPages();
+  const templateId = body.template === undefined ? undefined : findTemplate(services, body.template, "page");
   const { blocks, warnings } = body.markdown ? blocksOf(services, body.markdown) : { blocks: [], warnings: [] };
   const id = crypto.randomUUID();
   try {
-    services.blocks.apply([
-      { op: "insert", block: { id, type: "page", content: [{ text: title }] }, parentId, afterId: siblings.at(-1)?.id ?? null },
-      ...insertOps(blocks, id, null),
-    ]);
+    services.templates.createPage({ id, title, parentId, templateId, more: (afterId) => insertOps(blocks, id, afterId) });
   } catch (error) {
     throw new AgentError(422, "validation", error instanceof Error ? error.message : "The page couldn't be created");
   }

@@ -1,9 +1,11 @@
 import { batchStaysWithin } from "../blocks/batch-scope";
 import { COMMENT_OWNER_KIND } from "../comments/types";
+import { copyOps } from "../blocks/copy";
 import { plainText } from "../blocks/text";
-import type { Batch, NewBlock, TreeNode } from "../blocks/types";
+import type { Batch, NewBlock } from "../blocks/types";
 import type { ProtectionHook } from "../blocks/validate";
 import { tagNewPage } from "../tags/tag.service";
+import { applyTemplate } from "../templates/template.service";
 import type { Repositories, UnitOfWork } from "../unit-of-work";
 import { TaskError } from "./errors";
 import { kinds } from "./kinds";
@@ -54,6 +56,8 @@ export type CreateTaskInput = {
   iteratesOn?: string;
   /** Anything this task draws on: tombstoned ideas, other tasks, pages, single blocks. */
   references?: EntityRef[];
+  /** The template its title and body start from; it must apply to the kind. */
+  templateId?: string;
 };
 
 export type TransitionOptions = { actor?: Actor; note?: string; input?: unknown };
@@ -167,12 +171,19 @@ export class TaskService {
       createdAt: at,
       updatedAt: at,
     };
+    const { title, ops } = applyTemplate(repos, input.templateId, {
+      target: input.kind,
+      title: input.title,
+      pageId: task.bodyPageId,
+      newId: this.newId,
+    });
     repos.blocks.apply([
       {
         op: "insert",
-        block: { id: task.bodyPageId, type: "page", content: [{ text: input.title }] },
+        block: { id: task.bodyPageId, type: "page", content: [{ text: title }] },
         owner: { kind: TASK_OWNER_KIND, id: task.id },
       },
+      ...ops,
     ]);
     repos.tasks.insert(task);
     tagNewPage(repos, task.bodyPageId, task.projectId, at);
@@ -244,25 +255,12 @@ export class TaskService {
   }
 
   /**
-   * Copies the content of one task's body page into another's, with fresh
-   * block IDs, keeping order and nesting. Nested pages are copied without
-   * their own content; references keep pointing at the same targets.
+   * Copies the content of one task's body page into another's (see `copyOps`).
    */
   private copyBody(repos: Repositories, fromTaskId: string, toTaskId: string) {
     const from = repos.tasks.get(fromTaskId) ?? fail("not_found", `Task ${fromTaskId} does not exist`);
     const to = repos.tasks.get(toTaskId) ?? fail("not_found", `Task ${toTaskId} does not exist`);
-    const ops: Batch[number][] = [];
-    const copy = (nodes: readonly TreeNode[], parentId: string) => {
-      let afterId: string | null = null;
-      for (const node of nodes) {
-        const id = this.newId();
-        const { type, props, content } = node.block;
-        ops.push({ op: "insert", block: { id, type, props, content }, parentId, afterId });
-        copy(node.children ?? [], id);
-        afterId = id;
-      }
-    };
-    copy(repos.blocks.loadTree(from.bodyPageId)?.children ?? [], to.bodyPageId);
+    const ops = copyOps(repos.blocks.loadTree(from.bodyPageId)?.children ?? [], to.bodyPageId, this.newId);
     if (ops.length > 0) repos.blocks.apply(ops);
   }
 

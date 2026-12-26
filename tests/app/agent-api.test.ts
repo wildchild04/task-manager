@@ -42,6 +42,48 @@ describe("agent API", () => {
     return { status: response.status, body: (await response.json()) as Record<string, any> };
   };
 
+  describe("templates", () => {
+    beforeEach(() => {
+      const add = (id: string, name: string, appliesTo: string, titlePrefix: string | null, text: string) => {
+        const { bodyPageId } = services.templates.create(id, { name, appliesTo, titlePrefix });
+        services.blocks.apply([{ op: "insert", block: { id: `${id}-text`, type: "paragraph", content: [{ text }] }, parentId: bodyPageId }]);
+      };
+      add("page0001-0000", "Runbook", "page", null, "When to use");
+      add("work0001-0000", "Bug", "work", "[bug]", "Steps");
+      add("chor0001-0000", "Alarm", "chore", null, "Check");
+    });
+
+    it("lists them, by what they apply to", async () => {
+      const bug = { id: "work0001", name: "Bug", appliesTo: "work", titlePrefix: "[bug]" };
+      expect((await call("GET", "templates")).body).toEqual({
+        templates: [bug, { id: "chor0001", name: "Alarm", appliesTo: "chore" }, { id: "page0001", name: "Runbook", appliesTo: "page" }],
+      });
+      expect((await call("GET", "templates?appliesTo=work")).body).toEqual({ templates: [bug] });
+      expect((await call("GET", "templates?appliesTo=ticket")).status).toBe(400);
+    });
+
+    it("creates tasks and pages from one, by name or ID, with their content after its blocks", async () => {
+      const task = await call("POST", "tasks", { project: "proj0001", kind: "work", title: "Login fails", template: "bug", description: "On Safari" });
+      expect((await call("GET", `task/${task.body.id}`)).body.title).toBe("[bug] Login fails");
+      expect((await call("GET", `task/${task.body.id}/description`)).body.markdown).toBe("Steps\n\nOn Safari");
+
+      const page = await call("POST", "pages", { title: "Restart", project: "proj0001", template: "page0001", markdown: "Now" });
+      expect((await call("GET", `page/${page.body.id}`)).body).toMatchObject({ title: "Restart", markdown: "When to use\n\nNow" });
+    });
+
+    it("refuses one for something else or unknown, creating nothing", async () => {
+      for (const template of ["Bug", "work0001"]) {
+        const answer = await call("POST", "tasks", { project: "proj0001", kind: "chore", title: "Tidy", template });
+        expect(answer.status).toBe(422);
+        expect(JSON.stringify(answer.body)).toContain("applies to work tasks");
+      }
+      expect((await call("POST", "pages", { title: "Page", template: "bug" })).status).toBe(422);
+      expect((await call("POST", "pages", { title: "Page", template: "nothing" })).status).toBe(404);
+      expect(services.tasks.list(P)).toEqual([]);
+      expect(services.blocks.listRootPages()).toEqual([]);
+    });
+  });
+
   describe("tags", () => {
     it("tags pages, tasks and projects by ID or prefix, removals first", async () => {
       services.tasks.create({ id: "task0001-0000", projectId: P, kind: "work", title: "Login" });

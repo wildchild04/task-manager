@@ -5,6 +5,7 @@ import { data, useFetcher } from "react-router";
 import { fieldError, FormDialog, lastValue } from "../components/form-dialog";
 import { PageTree } from "../components/page-tree";
 import { NotFound } from "../components/not-found";
+import { TemplateSelect } from "../components/template-select";
 import type { ActionResult } from "../lib/forms.server";
 import { createDocumentAction, libraryView } from "../lib/library.server";
 import { services } from "../lib/services.server";
@@ -56,6 +57,7 @@ export default function Library({ loaderData }: Route.ComponentProps) {
           ]}
           {...fieldError(fetcher.data, "parentId")}
         />
+        <TemplateSelect target="page" result={fetcher.data} />
       </FormDialog>
     </Stack>
   );

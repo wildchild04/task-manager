@@ -15,13 +15,13 @@ import {
 } from "../blocks/view-model";
 import { browsableScope, buildBodyView, buildCommentView, mentionTargets } from "./page-view.server";
 
-/** Where an editor runs: a page, a project's home page, a task's body, or a comment's content. */
-export type EditSurface = "page" | "project" | "task" | "comment";
+/** Where an editor runs: a page, a project's home page, a task's or template's body, or a comment's content. */
+export type EditSurface = "page" | "project" | "task" | "template" | "comment";
 
 /** What the editor of one page starts from. Plain data, sent by loaders. */
 export type EditablePage = {
   surface: EditSurface;
-  /** The page's own ID for `page`; the project's, task's or comment's ID otherwise. */
+  /** The page's own ID for `page`; the project's, task's, template's or comment's ID otherwise. */
   id: string;
   /** The edited page block's ID (a task's or project's body page, or the page itself). */
   pageId: string;
@@ -59,6 +59,10 @@ function editTarget(services: AppServices, surface: EditSurface, id: string): Ed
     case "task": {
       const task = services.tasks.get(id);
       return task && { rootId: task.bodyPageId, title: true };
+    }
+    case "template": {
+      const template = services.templates.get(id);
+      return template && { rootId: template.bodyPageId, title: false };
     }
     case "comment": {
       const comment = services.comments.get(id);
@@ -112,7 +116,7 @@ export function editablePage(services: AppServices, surface: EditSurface, id: st
 /** `seq` is the change number of the save, so the tab that made it can skip its own change event. */
 export type EditResult = { ok: true; version: string; seq: number } | { ok: false; message: string };
 
-const surfaces: readonly string[] = ["page", "project", "task", "comment"];
+const surfaces: readonly string[] = ["page", "project", "task", "template", "comment"];
 
 /**
  * Applies an editor batch to the page of a surface, after checking that it

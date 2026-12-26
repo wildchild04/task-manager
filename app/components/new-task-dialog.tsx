@@ -6,6 +6,7 @@ import { TASK_LISTS } from "../lib/format";
 import type { ActionResult } from "../lib/forms.server";
 import { ChoreFields } from "./chore-fields";
 import { fieldError, FormDialog, lastValue } from "./form-dialog";
+import { TemplateSelect } from "./template-select";
 
 export function NewTaskDialog({ projectId, slug, doneWork, onClose, onCreated }: {
   projectId: string;
@@ -34,6 +35,7 @@ export function NewTaskDialog({ projectId, slug, doneWork, onClose, onCreated }:
           )}
         </>
       )}
+      {!unavailable && <TemplateSelect target={list.kind} result={fetcher.data} />}
     </FormDialog>
   );
 }

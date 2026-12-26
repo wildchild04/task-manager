@@ -1,6 +1,7 @@
 import { BatchError } from "~/domain/blocks/errors";
 import { ProjectError } from "~/domain/projects/project.service";
 import { TaskError } from "~/domain/tasks/errors";
+import { TemplateError } from "~/domain/templates/types";
 
 export type FieldErrors = Record<string, string>;
 
@@ -28,7 +29,8 @@ export const invalid = (values: Record<string, string>, fieldErrors: FieldErrors
 
 /**
  * Turns a domain rejection into a form error. Validation problems are shown
- * on `field` (or the whole form when it is `null`); anything that isn't a
+ * on `field` (or the whole form when it is `null`), and a template's on the
+ * field it names; anything that isn't a
  * domain error is a bug and is rethrown.
  */
 export function domainError(error: unknown, values: Record<string, string>, field: string | null = "title"): ActionResult {
@@ -37,6 +39,7 @@ export function domainError(error: unknown, values: Record<string, string>, fiel
       ? invalid(values, { [field]: error.message })
       : invalid(values, {}, error.message);
   }
+  if (error instanceof TemplateError) return invalid(values, { [error.field]: error.message });
   if (error instanceof BatchError) return invalid(values, {}, error.error.message);
   throw error;
 }
