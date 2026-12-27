@@ -6,6 +6,7 @@ import {
   Dialog,
   HoverCard,
   Icon,
+  ImageViewer,
   InlineCommandMenu,
   Stack,
   TextField,
@@ -556,6 +557,7 @@ export function PageEditor({
   const [uploading, setUploading] = useState(0);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [altFor, setAltFor] = useState<{ id: string; alt: string } | null>(null);
+  const [zoomed, setZoomed] = useState<{ src: string; alt: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickedFor = useRef<string | null>(null);
   // The open slash menu: where its `/` is, where to show it, and the highlighted command.
@@ -2150,6 +2152,10 @@ export function PageEditor({
         dragBlocks({ root: rootRef.current, editor, id, event, onStart, onEnd: () => (restoreSelection.current = true) });
       },
       add,
+      zoom: (id, image) => {
+        if (!editor.isSelected(id)) editor.selectBlock(id);
+        setZoomed(image);
+      },
       refocus: placeSelection,
     };
   }, [editor, placeSelection]);
@@ -2470,6 +2476,18 @@ export function PageEditor({
                 setAltFor(null);
                 if (alt !== undefined) editor.setImageAlt(altFor.id, alt);
                 // The dialog hands focus back as it closes; the editor takes it back after, for its keys (undo).
+                requestAnimationFrame(placeSelection);
+              }}
+            />
+          )}
+          {zoomed && (
+            <ImageViewer
+              open
+              src={zoomed.src}
+              alt={zoomed.alt}
+              onClose={() => {
+                setZoomed(null);
+                // As with the alt text dialog: focus goes back to the button first, then to the editor, for its keys.
                 requestAnimationFrame(placeSelection);
               }}
             />

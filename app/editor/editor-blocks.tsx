@@ -36,6 +36,8 @@ export type HandleActions = {
   add: (id: string, side: "before" | "after") => void;
   /** A pointer went down on the handle: it may become a drag, and then `onStart` is called (so the click that follows is ignored). */
   startDrag: (id: string, event: PointerEvent, onStart: () => void) => void;
+  /** Shows an image block's picture over the whole window. */
+  zoom: (id: string, image: { src: string; alt: string }) => void;
   /** Puts focus back where the editor's selection is (after the menu closes). */
   refocus: () => void;
 };
@@ -54,9 +56,16 @@ export const ImageSourceContext = createContext<(image: ImageProps) => string | 
 function ImageBlock({ block }: { block: EditorBlock }) {
   const image = block.props as ImageProps;
   const src = useContext(ImageSourceContext)(image);
+  const { handles } = useContext(BlockSelectionContext);
+  const alt = image.alt ?? "";
   return (
     <BlockFrame block={block} readOnly>
-      <ImageFrame src={src} alt={image.alt ?? ""} />
+      {handles && src && (
+        <span className="block-zoom" onMouseDown={(event) => event.preventDefault()}>
+          <IconButton ariaLabel="Zoom" icon="zoom_in" size="small" onClick={() => handles.zoom(block.id, { src, alt })} />
+        </span>
+      )}
+      <ImageFrame src={src} alt={alt} />
     </BlockFrame>
   );
 }

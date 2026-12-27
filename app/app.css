@@ -326,11 +326,25 @@ body {
   left: -78px;
 }
 
+/* An image's Zoom button sits under its handle: the margin has no room for a third button beside it. */
+.block-zoom {
+  position: absolute;
+  /* The handle's top and its height, 40px. */
+  top: calc(var(--space-above) + var(--first-line) / 2 + 25px);
+  left: -30px;
+  opacity: 0;
+  transition: opacity 120ms;
+  user-select: none;
+  color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
 /* Show controls for the innermost focused block and for selected blocks. */
 .editor-block:focus-within:not(:has(.editor-block:focus-within)) > .block-handle,
 .editor-block:focus-within:not(:has(.editor-block:focus-within)) > .block-add,
 .editor-block[data-selected="true"] > .block-handle,
-.editor-block[data-selected="true"] > .block-add {
+.editor-block:focus-within:not(:has(.editor-block:focus-within)) > .block-zoom,
+.editor-block[data-selected="true"] > .block-add,
+.editor-block[data-selected="true"] > .block-zoom {
   opacity: 1;
 }
 
@@ -357,6 +371,12 @@ body {
   .block-add,
   .block-list > .editor-block > .block-add {
     right: -64px;
+  }
+
+  .block-zoom {
+    top: calc(var(--space-above) + var(--first-line) / 2 + 23px);
+    left: auto;
+    right: -32px;
   }
 
 }

@@ -238,6 +238,126 @@ test("arrows and clicks select an image, Backspace deletes it; alt text is edite
   await expect(images(page)).toHaveCount(1);
 });
 
+/** A page with a paragraph and a pasted square image, `size` pixels wide, selected by a click. */
+async function pageWithImage(page: Page, name: string, size: number) {
+  await createWorkspacePage(page, name);
+  await writeParagraphs(page, ["Before", "After"]);
+  const png = await drawImage(page, size, "image/png");
+  await paragraphs(page).first().click();
+  await dispatchFiles(page, '.editor-body .editable[data-type="paragraph"]', "paste", [asFile("x.png", "image/png", png)]);
+  const image = images(page).locator("img");
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(size);
+  await image.click();
+  const block = page.locator(".editor-body [data-block]").filter({ has: page.locator(".block-image") });
+  await expect(block).toHaveAttribute("data-selected", "true");
+  return block;
+}
+
+test("Zoom shows a large image over the window, at actual size and back, and hands the keys back when closed", async ({ page }, testInfo) => {
+  const block = await pageWithImage(page, resourceName(testInfo, "Zoom large"), 2000);
+  const zoom = block.getByRole("button", { name: "Zoom" });
+  const viewer = page.getByRole("dialog", { name: "Image", exact: true });
+  const picture = viewer.locator("img");
+  const box = async () => (await picture.boundingBox())!;
+  const window = page.viewportSize()!;
+
+  await zoom.click();
+  // The whole image is in the window.
+  await expect(viewer.getByRole("button", { name: "Actual size" })).toBeVisible();
+  const fit = await box();
+  expect(fit.width).toBeLessThan(window.height);
+  expect(fit.y).toBeGreaterThanOrEqual(0);
+  expect(fit.y + fit.height).toBeLessThanOrEqual(window.height);
+
+  // At actual size, dragging pans it.
+  await viewer.getByRole("button", { name: "Actual size" }).click();
+  await expect.poll(async () => Math.round((await box()).width)).toBe(2000);
+  const before = await box();
+  await page.mouse.move(600, 400);
+  await page.mouse.down();
+  await page.mouse.move(500, 330, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await box()).x - before.x)).toBe(-100);
+  expect(Math.round((await box()).y - before.y)).toBe(-70);
+  await viewer.getByRole("button", { name: "Fit to window" }).click();
+  await expect.poll(async () => Math.round((await box()).width)).toBe(Math.round(fit.width));
+
+  // Each way of closing it leaves the image selected.
+  const closing = [
+    () => page.keyboard.press("Escape"),
+    () => viewer.getByRole("button", { name: "Close" }).click(),
+    () => page.mouse.click(20, window.height - 20),
+  ];
+  for (const [index, close] of closing.entries()) {
+    if (index > 0) await zoom.click();
+    await expect(viewer).toBeVisible();
+    await close();
+    await expect(viewer).toHaveCount(0);
+    await expect(block).toHaveAttribute("data-selected", "true");
+    await expect(page.locator(".page-editor")).toBeFocused();
+  }
+  await page.keyboard.press("Backspace");
+  await expect(images(page)).toHaveCount(0);
+  expect(await outline(page)).toEqual(["text:Before", "text:After"]);
+});
+
+test("Zoom shows a small image at its own size, named by its alt text", async ({ page }, testInfo) => {
+  const block = await pageWithImage(page, resourceName(testInfo, "Zoom small"), 60);
+  await block.getByRole("button", { name: "Drag to move, or open block actions" }).click();
+  await page.getByRole("menuitem", { name: "Alt text…" }).click();
+  await page.getByRole("dialog", { name: "Alt text" }).getByRole("textbox").fill("Server rack");
+  await page.getByRole("dialog", { name: "Alt text" }).getByRole("textbox").press("Enter");
+  await block.getByRole("button", { name: "Zoom" }).click();
+  const viewer = page.getByRole("dialog", { name: "Server rack" });
+  await expect.poll(async () => Math.round((await viewer.getByRole("img").boundingBox())!.width)).toBe(60);
+  await expect(viewer.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Actual size" })).toHaveCount(0);
+});
+
+test("the Zoom button is clear of the other controls and the image, with a mouse and on a touch screen", async ({ page, browser, browserName }, testInfo) => {
+  await pageWithImage(page, resourceName(testInfo, "Zoom button"), 1200);
+  await expect(page.getByRole("status", { name: "Saved" })).toBeVisible();
+  const check = async (target: Page) => {
+    const block = target.locator(".editor-body [data-block]").filter({ has: target.locator(".block-image") });
+    await expect(block.locator(".block-zoom")).toHaveCSS("opacity", "1");
+    const boxes = [];
+    for (const part of [".block-zoom button", ".block-handle button", ".block-add button"]) boxes.push((await block.locator(part).boundingBox())!);
+    const [zoom, ...others] = boxes;
+    // Beside the image it's the icon that has to be clear: the handle's transparent padding reaches over the edge too.
+    const icon = (await block.locator(".block-zoom button svg").boundingBox())!;
+    const picture = (await block.locator(".block-image img").boundingBox())!;
+    expect(icon.x + icon.width <= picture.x + 0.5 || icon.x >= picture.x + picture.width - 0.5, JSON.stringify({ icon, picture })).toBe(true);
+    expect(zoom!.x).toBeGreaterThanOrEqual(0);
+    expect(zoom!.x + zoom!.width).toBeLessThanOrEqual(target.viewportSize()!.width);
+    for (const other of others) {
+      const apart =
+        zoom!.x + zoom!.width <= other.x + 0.5 || other.x + other.width <= zoom!.x + 0.5 ||
+        zoom!.y + zoom!.height <= other.y + 0.5 || other.y + other.height <= zoom!.y + 0.5;
+      expect(apart, JSON.stringify({ zoom, other })).toBe(true);
+    }
+  };
+  await check(page);
+
+  // Playwright's Firefox can't emulate a touch screen.
+  if (browserName !== "chromium") return;
+  const context = await browser.newContext({
+    baseURL: BASE_URL,
+    storageState: await page.context().storageState(),
+    viewport: { width: 390, height: 800 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const phone = await context.newPage();
+    await phone.goto(page.url());
+    await expect(phone.locator(".page-editor .block-zoom")).toHaveCount(1);
+    await phone.locator(".block-image img").tap();
+    await check(phone);
+  } finally {
+    await context.close();
+  }
+});
+
 test("an external image from pasted Markdown shows its error state when broken, and agents read images back", async ({ page }, testInfo) => {
   await createWorkspacePage(page, resourceName(testInfo, "External image"));
   await writeParagraphs(page, ["Start"]);

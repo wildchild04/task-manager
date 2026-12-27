@@ -111,7 +111,7 @@ test("the confirmation after a decision is spaced from what's around it", async 
     let above = -Infinity;
     let below = Infinity;
     for (const other of editor.querySelectorAll("*")) {
-      if (element.contains(other) || other.contains(element) || other.closest(".visually-hidden, .block-handle, .block-add")) continue;
+      if (element.contains(other) || other.contains(element) || other.closest(".visually-hidden, .block-handle, .block-add, .block-zoom")) continue;
       const rect = other.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 1) continue;
       if (rect.bottom <= box.top + 1) above = Math.max(above, rect.bottom);
