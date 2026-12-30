@@ -533,7 +533,7 @@ export const MARKDOWN_GUIDE = {
     },
     {
       type: "code",
-      markdown: "A ``` fence with a language, the text verbatim, and a closing fence. `diff` shows lines starting with `+` and `-` in green and red",
+      markdown: "A ``` fence with a language, the text verbatim, and a closing fence. `diff` shows lines starting with `+` and `-` in green and red, and `mermaid` shows its diagram under the code",
       example: "```sh\nstrace -f ./server\n```",
     },
     {

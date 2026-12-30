@@ -697,6 +697,12 @@ body {
 .diff-removed { background: color-mix(in srgb, var(--ds-error) 18%, transparent); }
 .diff-meta { color: var(--ds-on-surface-variant); }
 
+/* The diagram under a Mermaid block's code: at its own size, or the block's width when it's wider. */
+.mermaid-diagram { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ds-outline-variant); white-space: normal; }
+.mermaid-drawing { text-align: center; }
+.mermaid-drawing svg { height: auto; vertical-align: top; }
+.mermaid-outdated { opacity: 0.4; }
+
 /* A block a pending replace or delete would remove: marked in place like the box's "Removed" part. */
 .suggestion-removing {
   background: color-mix(in srgb, var(--ds-error-container) 40%, transparent);

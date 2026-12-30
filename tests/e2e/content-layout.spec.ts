@@ -4,7 +4,7 @@ import { agent, openNewTask, resourceName } from "./helpers";
 
 /**
  * Spec coverage:
- * - page-viewer: Code colours, Diffs; block-editor: Code colours while editing
+ * - page-viewer: Code colours, Diffs, Diagrams; block-editor: Code colours while editing
  * - page-viewer, block-editor: Long code lines wrap (read-only and while editing)
  * - block-editor: Editing tables (the controls sit outside the table's sideways scroll)
  * - agent-suggestions: Reviewing suggestions on a page (a wide table stays inside), Undoing an approval or rejection (spacing)
@@ -123,6 +123,75 @@ test("a diff's added and removed lines are tinted, in the editor as they're type
   await expect(editor.locator(".diff-added").last()).toHaveText("+typed");
   await expect(editor.locator(".editable")).toHaveText(`${code}\n+typed`, { useInnerText: false });
   await expect(editor.getByRole("button", { name: "Code language" })).toHaveText("diff");
+});
+
+test("a Mermaid block shows its diagram under the code, following it as it's typed", async ({ page, request }, testInfo) => {
+  const mermaidRequests: string[] = [];
+  page.on("request", (sent) => void (/mermaid|dompurify/.test(sent.url()) && !sent.url().includes("mermaid-diagram") && mermaidRequests.push(sent.url())));
+  const title = resourceName(testInfo, "Diagram");
+  const markdown = "```mermaid\ngraph TD\n  A[Start] --> B[Finish]\n```";
+  const created = await agent(request, "pages", { title, markdown });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: title, exact: true }).first()).toBeVisible();
+  expect(mermaidRequests).toEqual([]);
+
+  await openPage(page, title);
+  const editor = page.locator(".editor-code");
+  const diagram = editor.getByRole("figure", { name: "Diagram" });
+  await expect(diagram.locator("svg")).toContainText("Start");
+  await expect(diagram.locator("svg")).toContainText("Finish");
+  // It's inside the block, under the code.
+  const [text, figure, block] = [await editor.locator(".editable").boundingBox(), await diagram.boundingBox(), await editor.boundingBox()];
+  expect(figure!.y).toBeGreaterThanOrEqual(text!.y + text!.height);
+  expect(figure!.y + figure!.height).toBeLessThanOrEqual(block!.y + block!.height);
+
+  // While it's broken it says so and keeps the last drawing; then it follows the code.
+  await editor.locator(".editable").click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("B -->");
+  await expect(diagram).toContainText("This diagram can't be drawn. Error at line 3");
+  await expect(diagram.locator("svg")).toContainText("Finish");
+  await page.keyboard.type(" C[Party]");
+  await expect(diagram.locator("svg")).toContainText("Party");
+  await expect(diagram).not.toContainText("can't be drawn");
+  await expect(editor.locator(".editable")).toBeFocused();
+
+  const light = await diagram.locator("svg").getAttribute("style");
+  await page.getByRole("switch", { name: "Toggle dark mode" }).click();
+  await expect.poll(() => diagram.locator("svg").getAttribute("style")).not.toBe(light);
+
+  // Read-only, as in a suggestion.
+  await agent(request, "suggest", { page: created.id, action: "insert", markdown: "```mermaid\nsequenceDiagram\n  Alice->>Bob: Hi\n```" });
+  await page.reload();
+  const suggested = page.getByLabel("builder: Suggests adding").getByRole("region", { name: "Code, mermaid" });
+  await expect(suggested.locator(".mermaid-drawing svg")).toContainText("Alice");
+  await expect(suggested.locator(".shiki-code")).toContainText("Alice->>Bob: Hi");
+});
+
+test("a diagram can't run scripts, link away or load anything from elsewhere", async ({ page, request }, testInfo) => {
+  const elsewhere: string[] = [];
+  await page.route(/evil\.example/, (route) => (elsewhere.push(route.request().url()), route.abort()));
+  page.on("dialog", (dialog) => (elsewhere.push(`dialog ${dialog.message()}`), void dialog.dismiss()));
+  const title = resourceName(testInfo, "Hostile diagram");
+  const code = [
+    `%%{init: {"securityLevel": "loose", "themeCSS": "@import url(https://evil.example/x.css);"}}%%`,
+    "graph TD",
+    `  A["<img src=x onerror=alert(1)>"] --> B[Linked]`,
+    `  B --> P@{ img: "https://evil.example/x.png", label: "Picture" }`,
+    `  click B "https://evil.example/"`,
+    `  click A call alert()`,
+  ].join("\n");
+  await agent(request, "pages", { title, markdown: `\`\`\`mermaid\n${code}\n\`\`\`` });
+  await openPage(page, title);
+  const drawing = page.locator(".mermaid-drawing");
+  await expect(drawing.locator("svg")).toContainText("Linked");
+  await expect(drawing.locator("svg")).toContainText("Picture");
+  await expect(drawing.locator("a, image, img, script, style, foreignObject")).toHaveCount(0);
+  expect(await drawing.locator("*").evaluateAll((all) => all.flatMap((element) => element.getAttributeNames()).filter((name) => /^on|href/.test(name)))).toEqual([]);
+  await drawing.getByText("Linked").click();
+  await page.waitForTimeout(300);
+  expect(elsewhere).toEqual([]);
 });
 
 test("a read-only code block has its language and copy button, and wraps long lines", async ({ page, request }, testInfo) => {

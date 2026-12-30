@@ -363,3 +363,10 @@ An agent SHALL hold work it starts while it is in progress. When a human release
 #### Scenario: Asking about code
 - **WHEN** an agent calls `GET markdown`
 - **THEN** the `code` entry mentions `diff`
+
+### Requirement: Diagrams in the Markdown guide
+`GET markdown`'s `code` entry SHALL say that a `mermaid` fence shows its diagram under the code.
+
+#### Scenario: Asking about diagrams
+- **WHEN** an agent calls `GET markdown`
+- **THEN** the `code` entry mentions `mermaid`

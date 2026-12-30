@@ -14,6 +14,7 @@ import {
 import { MentionTargetsContext } from "../blocks/rich-text";
 import { SuggestionBadges } from "../components/suggestion-badge";
 import { CodeHighlight } from "../blocks/code-highlight";
+import { isMermaid, MermaidDiagram } from "../blocks/mermaid-diagram";
 import type { ReferenceView } from "../blocks/view-model";
 import { CALLOUT_TONES, type CalloutTone, type ImageProps } from "~/domain/blocks/types";
 import type { Editor } from "~/editor/editor";
@@ -556,7 +557,7 @@ function TableBlock({ state, table, actions }: { state: EditorState; table: Edit
   );
 }
 
-const CODE_LANGUAGES = ["", "ts", "tsx", "js", "json", "sh", "python", "go", "rust", "sql", "html", "css", "yaml", "md", "diff"];
+const CODE_LANGUAGES = ["", "ts", "tsx", "js", "json", "sh", "python", "go", "rust", "sql", "html", "css", "yaml", "md", "diff", "mermaid"];
 
 /** A code block: its language, then its text in a monospace surface (plain text, lines kept). */
 function CodeBlockEditor({ block, actions }: { block: EditorBlock; actions: BlockActions }) {
@@ -589,6 +590,7 @@ function CodeBlockEditor({ block, actions }: { block: EditorBlock; actions: Bloc
           </div>
           <EditableText block={block} placeholder="Code" ariaLabel={language ? `Code, ${language}` : "Code"} />
         </div>
+        {isMermaid(language) && <MermaidDiagram code={plain(block.content)} />}
       </CodeEditorSurface>
     </BlockFrame>
   );

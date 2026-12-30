@@ -19,6 +19,7 @@ import { Link as RouterLink } from "react-router";
 
 import { RichText } from "./rich-text";
 import { CodeHighlight } from "./code-highlight";
+import { isMermaid, MermaidDiagram } from "./mermaid-diagram";
 import type { CalloutTone, RichText as RichTextValue } from "~/domain/blocks/types";
 import { headingAnchor } from "~/editor/outline";
 import { RequestChangesDialog } from "../components/request-changes-dialog";
@@ -275,6 +276,7 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
             {...(language ? { language: <Typography variant="caption">{language}</Typography> } : {})}
           >
             <CodeHighlight code={plainText(block.content)} language={language} />
+            {isMermaid(language) && <MermaidDiagram code={plainText(block.content)} />}
           </CodeEditorSurface>
         </div>
       );
