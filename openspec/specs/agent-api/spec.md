@@ -42,7 +42,7 @@ Responses SHALL contain only the fields each function documents. Lists SHALL ret
 - **THEN** the task is found
 
 ### Requirement: Markdown conversion
-Blocks SHALL be read as Markdown: paragraphs, headings (`#`–`######`), bulleted and numbered lists (nested by indentation), todos (`- [ ]`, `- [x]`), quotes (`>`), dividers (`---`), toggles (`▸ ` followed by their title, children indented), sub-pages and page references (`[Title](page:id)`), block references (their text, quoted), tables (GFM pipe tables: a header row, or an empty header row when the table has none, a `---` delimiter row, then the rows; cells as inline Markdown with `\|` for a pipe and `<br>` for a line break), code blocks (a ```` ``` ```` fence with the language, the text verbatim, and a closing fence longer than any run of backticks inside), callouts (GitHub alert syntax: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` for the tones default, success, info, warning and error, then the emoji and the text, children indented), marks (`**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` ``, with backtick runs longer than any inside, and a space inside each, when the code holds backticks, `<u>underline</u>`, `[text](url)`), and mentions (`@[Title](page:id)` or `@[Title](task:id)`). A pending suggestion SHALL be read as a line `<suggestion id="…" by="…" action="…" status="…">` (with `target="…"` for replace and delete, and `note="…"` when it has one), its proposed blocks, and a line `</suggestion>`. Markdown written by agents SHALL be stored as the same blocks and marks (toggles and references excepted); in tables, rows SHALL be padded or cut to the header row's width and alignment markers ignored; a callout without an emoji SHALL get its tone's default emoji; text inside code fences SHALL be stored verbatim; `@[Title](task:id)` and `@[Title](page:id)` SHALL become mentions when the target exists and plain text otherwise. A trailing block anchor (` ^` and 8 hexadecimal characters) at the end of a line SHALL be dropped, and Markdown containing a `<suggestion` line SHALL be refused with status 422 (code `validation`).
+Blocks SHALL be read as Markdown: paragraphs, headings (`#`–`######`), bulleted and numbered lists (nested by indentation), todos (`- [ ]`, `- [x]`), quotes (`>`), dividers (`---`), toggles (`▸ ` followed by their title, children indented), sub-pages and page references (`[Title](page:id)`), block references (their text, quoted), tables (GFM pipe tables: a header row, or an empty header row when the table has none, a `---` delimiter row, then the rows; cells as inline Markdown with `\|` for a pipe and `<br>` for a line break), code blocks (a ```` ``` ```` fence with the language, the text verbatim, and a closing fence longer than any run of backticks inside), callouts (GitHub alert syntax: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` for the tones default, success, info, warning and error, then the emoji and the text, children indented), marks (`**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` ``, with backtick runs longer than any inside, and a space inside each, when the code holds backticks, `<u>underline</u>`, `[text](url)`), and mentions (`@[Title](page:id)` or `@[Title](task:id)`, where the bracket text is the mention's label when it differs from the target's current title, otherwise the title; a label MAY carry one level of `[...]` brackets, such as a `[Project]` prefix, and a stray or nested bracket escaped as `\[` or `\]`). A pending suggestion SHALL be read as a line `<suggestion id="…" by="…" action="…" status="…">` (with `target="…"` for replace and delete, and `note="…"` when it has one), its proposed blocks, and a line `</suggestion>`. Markdown written by agents SHALL be stored as the same blocks and marks (toggles and references excepted); in tables, rows SHALL be padded or cut to the header row's width and alignment markers ignored; a callout without an emoji SHALL get its tone's default emoji; text inside code fences SHALL be stored verbatim; `@[Title](task:id)` and `@[Title](page:id)` SHALL become mentions when the target exists and plain text otherwise, keeping the bracket text (its `\[`, `\]` and `\\` escapes resolved) as the mention's label when it differs from the target's current title; one whose label can't be parsed, with an unbalanced or nested bracket, SHALL be kept as text. A trailing block anchor (` ^` and 8 hexadecimal characters) at the end of a line SHALL be dropped, and Markdown containing a `<suggestion` line SHALL be refused with status 422 (code `validation`).
 
 #### Scenario: Round trip
 - **WHEN** an agent comments "Fixed in **two** places:\n\n- [x] parser\n- [ ] see @[Add login](task:1a2b3c4d)"
@@ -59,6 +59,14 @@ Blocks SHALL be read as Markdown: paragraphs, headings (`#`–`######`), bullete
 #### Scenario: Code and callout round trip
 - **WHEN** an agent writes "```sh\nstrace -f ./server\n```\n\n> [!WARNING] ⚠️ Don't load a movement that scored 0"
 - **THEN** the page has a code block with language "sh" holding that line and a warning callout with the emoji ⚠️, and reading it gives the same Markdown
+
+#### Scenario: A label with a bracketed prefix
+- **WHEN** an agent writes "@[[Project] Add login](task:1a2b3c4d)" where that task's title is "Add login"
+- **THEN** the mention carries the label "[Project] Add login", and reading it back gives the same Markdown
+
+#### Scenario: A title with a stray bracket
+- **WHEN** a page mentions a task titled "Fix ] parsing" and an agent reads it and writes the same Markdown back
+- **THEN** the Markdown has `@[Fix \] parsing](task:…)`, and writing it gives a mention of that task with no label
 
 ### Requirement: Agent permissions and claiming
 Agents SHALL be able to read projects, tasks, descriptions, comments, references, pages and suggestions; create tasks of any kind in existing projects; create pages; suggest changes to any page or task description and withdraw their own suggestions; create projects; apply the transitions a task's kind allows from its state except the ending ones (promoting an exploration or update into work, reviving ideas, starting, pausing, completing, returning and reopening work, completing chores and cancelling one chore occurrence); suggest actions (see Agents suggest actions), including the ending transitions (cancelling work, tombstoning an exploration or update, cancelling a chore series); comment on work tasks; append to a work task's description; add findings to explorations in any state, and edit and delete their own findings. Applying an ending transition directly, approving or rejecting a suggestion, editing or deleting another author's finding, and any other change, SHALL be refused with status 403 (code `forbidden`). A work task an agent started SHALL be held by that agent while it is in progress: its transitions, comments and description additions by another agent SHALL be refused with status 409 (code `claimed`, naming the holder); suggestions on its description SHALL be allowed. Transitions not allowed from the current state SHALL be refused with status 409 (code `invalid_transition`).
@@ -107,9 +115,10 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 | `GET projects` | | `{ projects: [{ id, fullId, title }] }` |
 | `POST projects` | `{ title }` | `{ ok: true, id }` |
 | `GET tasks` | `project?`, `kind?`, `state?`, `query?` (title contains), `limit?`, `cursor?` | `{ tasks: [{ id, fullId, kind, state, title }], more, cursor? }`, most recently updated first |
-| `POST tasks` | `{ project, kind, title, description?, urgency?, schedule?, iteratesOn? }` | `{ ok: true, id, state }` |
+| `GET templates` | `appliesTo?` (a task kind, or `page`) | `{ templates: [{ id, name, appliesTo, titlePrefix? }] }`: every one, by what it applies to, then by name |
+| `POST tasks` | `{ project, kind, title, description?, template?, urgency?, schedule?, iteratesOn? }` | `{ ok: true, id, state }` |
 | `GET task/:id` | | `{ id, fullId, kind, state, title, project, projectFullId, heldBy?, transitions, counts: { comments, references, findings? } }` (`transitions`: those this agent may apply now, never the ending ones; `findings` for explorations only) |
-| `GET task/:id/description` | `maxChars?`, `offset?`, `anchors?` | `{ markdown, more, offset?, assets? }` |
+| `GET task/:id/description` | `maxChars?`, `offset?`, `anchors?` | `{ tags, markdown, more, offset?, assets? }` (`tags`: the page's stored tags; the task's kind is `kind` in `GET task/:id`) |
 | `GET task/:id/asset/:asset` | | `{ id, type, size, width?, height?, data }` (see Agents read images) |
 | `GET task/:id/comments` | `limit?` (default 5), `cursor?`, `maxChars?` (per comment, default 1000) | `{ comments: [{ id, author, markdown }], more, cursor? }`, newest first |
 | `GET task/:id/references` | `limit?` | `{ references: [{ kind, id, title }], more }` (missing targets as `{ kind, id, missing: true }`) |
@@ -120,9 +129,10 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 | `POST finding/:id` | `{ markdown }` (replaces the content of the caller's own finding) | `{ ok: true }` |
 | `POST finding/:id/delete` | | `{ ok: true }` |
 | `POST task/:id/description` | `{ markdown }` (appended) | `{ ok: true }` |
-| `GET pages` | `query`, `limit?` | `{ pages: [{ id, title, place }], more }` |
-| `POST pages` | `{ title, project?, parent?, markdown? }` | `{ ok: true, id }` |
-| `GET page/:id` | `maxChars?`, `offset?`, `anchors?` | `{ title, markdown, more, offset?, assets? }` |
+| `GET pages` | `query?`, `tag?` (exact, after normalising), `limit?` | `{ pages: [{ id, title, place, tags }], more }` (title contains the query, then a tag starts with it) |
+| `POST pages` | `{ title, project?, parent?, markdown?, template?, tags? }` | `{ ok: true, id }` |
+| `GET page/:id` | `maxChars?`, `offset?`, `anchors?` | `{ title, tags, markdown, more, offset?, assets? }` |
+| `POST page-tags` | `{ id, add?, remove? }` | `{ ok: true, tags }` (see Agents tag pages) |
 | `GET page/:id/asset/:asset` | | `{ id, type, size, width?, height?, data }` (see Agents read images) |
 | `POST suggest` | `{ page? , task?, action, after?, inside?, target?, markdown?, note? }` | `{ ok: true, id }` |
 | `POST suggest-action` | `{ action, project? , page? , task?, title?, schedule?, transition?, scope?, note? }` | `{ ok: true, id }` |
@@ -152,6 +162,10 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 - **WHEN** an agent lists its suggestions with `state: "changes_requested"`, reads one with `GET suggestion/:id`, and revises it
 - **THEN** the list includes it, the read shows its `feedback`, and after `POST suggestion/:id/revise` it is `pending` with the next `revision`
 
+#### Scenario: Search by tag
+- **WHEN** page "Restart" is tagged `runbook` and an agent searches "runb", then with `tag: "Runbook"` and no query
+- **THEN** both answers list the page with its `tags`
+
 ### Requirement: Agents create tasks
 `POST tasks` SHALL create a task of `kind` (exploration, work, chore or update) titled `title` in `project` (a project ID or its 8-character prefix), in the kind's initial state, as the web forms do. `description`, in the Markdown of the `Markdown conversion` requirement, SHALL become the task's description. Chores MAY take `urgency` (`normal` by default) and `schedule` (the schedule types of `chore-scheduling`, e.g. `{ type: "frequency", every: "weekly", weekday: 1, time: "09:00" }`), and their due time SHALL be computed from it. Updates SHALL take `iteratesOn`, a done work task. A missing title, an unknown kind, invalid chore fields, or `urgency`/`schedule`/`iteratesOn` on a kind that doesn't take them SHALL be refused with status 422 (code `validation`); an unknown project or task with status 404 (code `not_found`). Nothing SHALL be created when a request is refused.
 
@@ -168,7 +182,7 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 - **THEN** it is refused with code `validation` and no task is created
 
 ### Requirement: Agents create pages
-`POST pages` SHALL create a page titled `title`, after the existing pages in its place, as the web forms do. Without `project` or `parent` it SHALL be a top-level workspace page; with `project` (a project ID or its 8-character prefix) a document at the top of that project's knowledge library; with `parent` (any page `GET pages` finds, by ID or prefix) a page nested in that page, in the same workspace or library. `markdown`, in the Markdown of the `Markdown conversion` requirement, SHALL become the page's content. A missing title or both `project` and `parent` SHALL be refused with status 422 (code `validation`); an unknown project or page with status 404 (code `not_found`). Nothing SHALL be created when a request is refused, including when the content can't be stored.
+`POST pages` SHALL create a page titled `title`, after the existing pages in its place, as the web forms do. Without `project` or `parent` it SHALL be a top-level workspace page; with `project` (a project ID or its 8-character prefix) a document at the top of that project's knowledge library; with `parent` (any page `GET pages` finds, by ID or prefix) a page nested in that page, in the same workspace or library. `markdown`, in the Markdown of the `Markdown conversion` requirement, SHALL become the page's content, and `tags` SHALL be added to its tags (after its project tag, see page-tags). A missing title, an invalid tag, or both `project` and `parent` SHALL be refused with status 422 (code `validation`); an unknown project or page with status 404 (code `not_found`). Nothing SHALL be created when a request is refused, including when the content can't be stored.
 
 #### Scenario: A global page with content
 - **WHEN** "planner" creates the page "Runbook" with "## Deploy\n\n- [ ] Tag the release"
@@ -182,6 +196,10 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 - **WHEN** an agent creates a page with both `project` and `parent`
 - **THEN** it is refused with code `validation` and no page is created
 
+#### Scenario: A tagged library document
+- **WHEN** an agent creates "Restart" in project "Taskhub" with `tags: ["Runbook"]`
+- **THEN** reading it gives `tags: ["runbook", "taskhub"]`
+
 ### Requirement: Block anchors
 `GET page/:id` and `GET task/:id/description` with `anchors: true` SHALL end the first line of every block's Markdown with ` ^` and the block's 8-character ID; without it, no anchors SHALL be added. Anchors SHALL count toward `maxChars`.
 
@@ -190,7 +208,7 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 - **THEN** the Markdown is "## Goals ^1a2b3c4d\n\nShip it ^5e6f7a8b", where the IDs are those of the two blocks
 
 ### Requirement: Agents suggest changes
-`POST suggest` SHALL create a suggestion (see agent-suggestions) by the calling agent, on `page` (a page ID as for `GET page/:id`) or on `task` (a task ID: its description), exactly one of them. For `insert`, `after` (a block to follow) or `inside` (a block to append under) MAY be given, at most one, and the end of the page is the default; `markdown` holds the proposed blocks. For `replace`, `target` and `markdown` are required; for `delete`, `target` is required and `markdown` SHALL NOT be given. Block IDs SHALL be resolved by their 8-character prefix within the page's own content. `note` SHALL be at most 280 characters. A request that breaks these rules or the placement rules of agent-suggestions SHALL be refused with status 422 (code `validation`); an unknown page, task or block with status 404 (code `not_found`); nothing SHALL be created when a request is refused. `GET suggestion/:id` SHALL report the suggestion's status: `pending`, `outdated`, `approved`, `rejected` or `withdrawn`. `POST suggestion/:id/withdraw` SHALL withdraw the calling agent's own pending or outdated suggestion; another agent's SHALL be refused with status 403 (code `forbidden`), and a resolved one with status 409 (code `resolved`).
+`POST suggest` SHALL create a suggestion (see agent-suggestions) by the calling agent, on `page` (a page ID as for `GET page/:id`) or on `task` (a task ID: its description), exactly one of them. For `insert`, `after` (a block to follow) or `inside` (a block to append under) MAY be given, at most one, and the end of the page is the default; `markdown` holds the proposed blocks. For `replace`, `target` and `markdown` are required; for `delete`, `target` is required and `markdown` SHALL NOT be given. Block IDs SHALL be resolved by their 8-character prefix within the page's own content. `note` SHALL be at most 280 characters. A replacement of a non-table target with nested blocks SHALL return a warning when the proposed Markdown also contains nested blocks. The warning SHALL say how many direct nested blocks are kept, whether they move under the first proposed block or after the proposed blocks when the first cannot hold children, and not to repeat them. A request that breaks these rules or the placement rules of agent-suggestions SHALL be refused with status 422 (code `validation`); an unknown page, task or block with status 404 (code `not_found`); nothing SHALL be created when a request is refused. `GET suggestion/:id` SHALL report the suggestion's status: `pending`, `outdated`, `approved`, `rejected` or `withdrawn`. `POST suggestion/:id/withdraw` SHALL withdraw the calling agent's own pending or outdated suggestion; another agent's SHALL be refused with status 403 (code `forbidden`), and a resolved one with status 409 (code `resolved`).
 
 #### Scenario: Suggest bullets into an exploration
 - **WHEN** "planner" reads exploration "Block editor v1" with anchors and suggests inserting "- Tables\n- Code blocks" after its last bullet, with the note "From the content audit"
@@ -208,8 +226,12 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 - **WHEN** the human approves a suggestion and its agent asks for its status
 - **THEN** the answer reports `approved` with `resolvedAt`
 
+#### Scenario: Replace with nested blocks
+- **WHEN** a replacement proposes nested blocks for a non-table target with two nested blocks
+- **THEN** it is created with a warning that the existing nested blocks are retained and should not be repeated
+
 ### Requirement: Markdown guide and warnings
-`GET markdown` SHALL describe the Markdown agents may write: every block type with its syntax and an example (paragraphs, headings 1–6, bulleted, numbered and todo lists, toggles, quotes, dividers, tables, code blocks, callouts, images), the inline marks, links and mentions, and the constructs that aren't supported with what happens to them. Every block type the importer creates SHALL be listed. When a write's Markdown contains an image whose source isn't an `http(s)` URL or an uploaded item, an image inside a line of text, HTML other than `<u>`, a footnote (`[^1]`), rows of `|` cells without a separator row, or an unclosed code fence, the write SHALL still succeed, keep that text as written, and return `warnings`, one per occurrence, naming its line and what was kept (for example `"Line 12: images need an http(s) URL or an uploaded image; kept as text"`). Writes without such constructs SHALL return no `warnings` field.
+`GET markdown` SHALL describe the Markdown agents may write: every block type with its syntax and an example (paragraphs, headings 1–6, bulleted, numbered and todo lists, toggles, quotes, dividers, tables, code blocks, callouts, images), the inline marks, links and mentions, and the constructs that aren't supported with what happens to them. Every block type the importer creates SHALL be listed. When a write's Markdown contains an image whose source isn't an `http(s)` URL or an uploaded item, an image inside a line of text, HTML other than `<u>`, a footnote (`[^1]`), rows of `|` cells without a separator row, an unclosed code fence, or a `@[…](task:id)` or `@[…](page:id)` whose label can't be parsed (an unbalanced or nested bracket), the write SHALL still succeed, keep that text as written, and return `warnings`, one per occurrence, naming its line and what was kept (for example `"Line 12: images need an http(s) URL or an uploaded image; kept as text"`). Writes without such constructs SHALL return no `warnings` field.
 
 #### Scenario: Asking what's supported
 - **WHEN** an agent calls `GET markdown`
@@ -222,6 +244,10 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 #### Scenario: Nothing unsupported
 - **WHEN** an agent comments with a table and a code block
 - **THEN** the answer is `{ ok: true, id }`, with no `warnings`
+
+#### Scenario: A mention that can't be parsed
+- **WHEN** an agent comments "@[[a [b]] c](task:1a2b3c4d)"
+- **THEN** the comment is created with that text kept, and the answer's `warnings` names its line and that the label's brackets need escaping
 
 ### Requirement: Images in Markdown
 A line that is only `![alt](src)` SHALL become an image block: a `src` naming an uploaded item (a `/content/<id>` URL, relative or absolute) SHALL become that item, and another `http:` or `https:` URL SHALL become an external image. Image blocks SHALL be written as `![alt](url)` on a line of their own, an uploaded item's URL absolute (with the app's origin and base path). Copying from the editor and pasting HTML (`<img src alt>`) SHALL follow the same rules.
@@ -302,3 +328,31 @@ A line that is only `![alt](src)` SHALL become an image block: a `src` naming an
 - **WHEN** a bug task's description holds an uploaded JPEG
 - **THEN** `GET task/:id/description` lists it in `assets`, and `GET task/:id/asset/:asset` answers it with `type: "image/jpeg"`
 
+### Requirement: Agents take over released work
+An agent SHALL hold work it starts while it is in progress. When a human releases that hold, the work SHALL remain in progress without a holder. `GET task/:id` for an unheld in-progress work task SHALL include `start` among the calling agent's transitions, and that agent's `start` transition SHALL take the hold without changing the work state. A hold taken this way SHALL be visible as `heldBy` to other agents.
+
+#### Scenario: Taking released work
+- **WHEN** a human releases builder's hold on in-progress work and reviewer calls `start`
+- **THEN** the task remains in progress, is held by reviewer, and builder is refused further task changes with code `claimed`
+
+### Requirement: Agents tag pages
+`POST page-tags` SHALL remove the `remove` tags from, then add the `add` tags to, a page, as the tag picker does (see page-tags): `id` is any page `GET pages` finds, a task (its description page) or a project (its home page), by ID or prefix. Removing a tag the page doesn't have SHALL change nothing. It SHALL answer the page's tags afterwards. An invalid tag (including a kind tag on a task's description page), or neither `add` nor `remove`, SHALL be refused with status 422 (code `validation`) and change nothing; an unknown ID with status 404 (code `not_found`).
+
+#### Scenario: Tag a task's description
+- **WHEN** an agent calls `POST page-tags` with the ID of a task in project "Taskhub" and `add: ["Auth"]`
+- **THEN** the answer is `{ ok: true, tags: ["auth", "taskhub"] }`, and the task's Description tab shows them
+
+#### Scenario: Invalid tag
+- **WHEN** an agent adds the tags "fine" and "a,b"
+- **THEN** it is refused with code `validation` and the page's tags are unchanged
+
+### Requirement: Agents use templates
+`GET templates` SHALL list the templates, only those for `appliesTo` when given, with 8-character IDs. `POST tasks` and `POST pages` SHALL take an optional `template`: a template's name (ignoring case; among those for the kind, or for pages, first), its ID, or a unique ID prefix of at least 6 characters. It SHALL be applied as in the web forms, with the blocks of `description` or `markdown` after the template's. A template for something else SHALL be refused with status 422 (code `validation`), saying what it applies to; an unknown one with status 404 (code `not_found`). Nothing SHALL be created when a request is refused. Agents SHALL NOT create, change or delete templates.
+
+#### Scenario: Filing a bug by template name
+- **WHEN** an agent creates work "Login fails" with `template: "bug"` and a `description`, and the work template "Bug" has the prefix `[bug]`
+- **THEN** the task is titled "[bug] Login fails", and its description holds the template's blocks followed by the given ones
+
+#### Scenario: Template for another kind
+- **WHEN** an agent creates a chore with a work template
+- **THEN** it is refused with status 422, saying the template applies to work tasks, and no task is created

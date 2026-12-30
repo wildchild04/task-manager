@@ -54,24 +54,20 @@ The selected filter SHALL be part of the URL, so a filtered list can be reloaded
 - **THEN** the "Done" filter is still selected and only done work is shown
 
 ### Requirement: Creating tasks
-Each task list SHALL offer creating a task of its kind in its initial state, with a server-generated ID:
-- **explorations and work:** a quick-add row with the title; while it holds text, the list SHALL show only the tasks whose title or state (as shown, e.g. "To do", "In progress") contains that text (ignoring case and surrounding spaces), saying when none match, and creating the task SHALL clear the row and the filter
-- **updates:** a dialog with the title and the done work task it iterates on, chosen from the project's done work; if the project has no done work, the dialog SHALL say so and creation SHALL be unavailable
-- **chores:** a dialog with the title, urgency (normal or urgent), and an optional schedule of any of the five types with that type's fields
+Each task list SHALL have a "New <kind>" button that opens a dialog creating a task of its kind in its initial state, with a server-generated ID. The project home SHALL have a "New task" menu with the four task kinds, each opening the same dialog, and SHALL open the task once it is created. The dialog SHALL ask for:
+- **explorations and work:** the title
+- **updates:** the title and the done work task it iterates on, chosen from the project's done work; if the project has no done work, the dialog SHALL say so and creation SHALL be unavailable
+- **chores:** the title, urgency (normal or urgent), and an optional schedule of any of the five types with that type's fields
 
-Rejected input (for example an empty title, an invalid time or a missing field) SHALL be shown next to the form without losing what was entered. A created task SHALL appear in the list.
+Rejected input (for example an empty title, an invalid time or a missing field) SHALL be shown next to the form without losing what was entered. A task created from a list SHALL appear in it. Choosing a template is specified by the `task-templates` capability.
 
-#### Scenario: Quick-add work
-- **WHEN** "Add login" is entered in the work list's quick-add row
+#### Scenario: Create work from its list
+- **WHEN** "New work" is chosen, "Add login" is entered and creation is confirmed
 - **THEN** a work task "Add login" in `todo` appears in the list
 
-#### Scenario: Quick-add filters the list
-- **WHEN** "sign" is typed in the work list's quick-add row, with work "Sign in with OAuth" and "Search"
-- **THEN** only "Sign in with OAuth" is listed, and after pressing Enter a work task "sign" is created and the whole list shows again
-
-#### Scenario: Filter by state
-- **WHEN** "to do" is typed in the work list's quick-add row, with "Search" in to do and "Project screens" in progress
-- **THEN** "Search" is listed and "Project screens" is not
+#### Scenario: Create from the project home
+- **WHEN** work is chosen from "New task" on a project home and a titled task is created
+- **THEN** the task opens in its initial state
 
 #### Scenario: Update needs done work
 - **WHEN** the update dialog is opened in a project with no done work
@@ -108,7 +104,7 @@ Rejected input (for example an empty title, an invalid time or a missing field) 
 
 The header SHALL show, from the project's dashboard: how much work is to do and in progress, how much was returned (only when some was), how many explorations are open, how many updates are open (only when some are), and how many chores are to do with the next due time, plus how many are urgent (only when some are).
 
-The tabs SHALL be Description (the home page content, editable as specified by the `block-editor` capability, the default), Work, Explorations, Updates, Chores and Library, each but Description labelled with its count when it isn't zero. Work SHALL list the project's work in progress, then returned work, then other work to do; Explorations and Updates their open tasks; Chores the chores to do in the chore order with the "Urgent" marker and due time in the workspace time zone; Library the knowledge library's documents as a tree. Every item SHALL link to its task or document, each task tab SHALL link to its full task list and Library to the library page, and an empty tab SHALL say so. The open tab SHALL be part of the URL (`?tab=`) so a reload or link opens it; switching tabs SHALL keep unsaved edits to the description. The project home SHALL offer deleting the project with a button at the top right, which opens a confirmation dialog naming the project and saying how many tasks and library documents will be deleted with it; only confirming SHALL delete, after which the browser SHALL go to the home route. An unknown project SHALL show the not-found page with status 404.
+The tabs SHALL be Description (the home page content, editable as specified by the `block-editor` capability, the default), Work, Explorations, Updates, Chores and Library, each but Description labelled with its count when it isn't zero. Work SHALL list the project's work in progress, then returned work, then other work to do; Explorations and Updates their open tasks; Chores the chores to do in the chore order with the "Urgent" marker and due time in the workspace time zone; Library the knowledge library's documents as a tree. Each task tab SHALL offer a "Show completed (N)" toggle, off by default and shared between task tabs through `?completed=1`. When enabled, the tab SHALL list its completed tasks under "Completed", most recently updated first with their state: done and cancelled work and chores, and promoted and tombstoned explorations and updates. The tab count SHALL continue to count active tasks. Every item SHALL link to its task or document, each task tab SHALL link to its full task list and Library to the library page, and an empty tab SHALL say so. The open tab SHALL be part of the URL (`?tab=`) so a reload or link opens it; switching tabs SHALL keep unsaved edits to the description. The project home SHALL offer deleting the project with a button at the top right, which opens a confirmation dialog naming the project and saying how many tasks and library documents will be deleted with it; only confirming SHALL delete, after which the browser SHALL go to the home route. An unknown project SHALL show the not-found page with status 404.
 
 #### Scenario: Quick glance and tabs
 - **WHEN** a project has one work task in progress, two to do, four open explorations and no updates
@@ -125,6 +121,10 @@ The tabs SHALL be Description (the home page content, editable as specified by t
 #### Scenario: Delete a project
 - **WHEN** the delete button of project "Garden" (with 3 tasks and 1 document) is pressed and confirmed
 - **THEN** the dialog said that 3 tasks and 1 document would be deleted, the browser is on the home route, and "Garden" is no longer listed
+
+#### Scenario: Show completed work
+- **WHEN** a project has active and done work and its Work tab's "Show completed (1)" is turned on
+- **THEN** the done task appears under "Completed" with its state, the URL has `completed=1`, and it remains visible after reload
 
 ### Requirement: Suggestions waiting for review
 The home dashboard SHALL show a "Waiting for review" section listing each project, page and task with pending suggestions, block or action suggestions alike: its title and place, linking to it (a project to its project home), the number of pending suggestions, and the agents that made them, or, when its only pending suggestion is an action, the action in words; the place with the oldest pending suggestion first. Action suggestions whose subject no longer exists SHALL NOT be listed. Suggestions with changes requested (see suggestion-feedback) SHALL NOT be listed or counted until their agent revises them. The section SHALL NOT be shown when no suggestion is pending.
@@ -145,3 +145,22 @@ The home dashboard SHALL show a "Waiting for review" section listing each projec
 - **WHEN** "builder" has two pending suggestions on "Block editor v1" and the human requests changes on one
 - **THEN** the home dashboard lists "Block editor v1" with 1 suggestion
 
+### Requirement: Searching task lists and project task tabs
+Task-list pages SHALL provide case-insensitive search over each visible task's title and displayed state, plus urgency for chores. Search text SHALL be stored in `q` without discarding the state filter. Project-home task tabs SHALL similarly search their active and completed task rows by title, marker, and detail, with their query stored in `q`.
+
+#### Scenario: Search persists on a task list
+
+- **WHEN** a user searches the work list for "index" and reloads the page
+- **THEN** its query remains in the URL and only matching work is shown
+
+#### Scenario: Search a project task tab
+
+- **WHEN** a user searches a project's Work tab for "release"
+- **THEN** only active or completed work matching "release" is shown
+
+### Requirement: Searching the home dashboard
+"Needs attention", "Waiting for review" and "Recently edited" on the home route SHALL each have a search field that narrows the section to the items containing the text, ignoring case: in the title, and the project or place; in "Needs attention" also the reason shown, and in "Waiting for review" also the action and the agents. "Needs attention" SHALL search every item before applying its limit of 10. A section where nothing matches SHALL say so. The searches SHALL NOT be kept in the URL.
+
+#### Scenario: A match past the limit
+- **WHEN** eleven tasks need attention and the text typed matches only the one not shown
+- **THEN** "Needs attention" lists it, with no count of more

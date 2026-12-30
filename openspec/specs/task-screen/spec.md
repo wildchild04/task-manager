@@ -119,7 +119,7 @@ The task page SHALL list what the task references, each with its kind and title 
 - **THEN** the reference is shown as missing
 
 ### Requirement: Starting explorations and updates from anything
-Every task page SHALL offer "Start exploration", and every comment SHALL offer "Start exploration from this comment": each asks for a title and creates an open exploration in the same project referencing the task or comment, then opens it. A done work task SHALL also offer "Start update", which asks for a title and creates an open update iterating on it, then opens it. An empty title SHALL be rejected.
+Every task page SHALL offer "Start exploration", except an exploration's own page, and every comment SHALL offer "Start exploration from this comment": each asks for a title and creates an open exploration in the same project referencing the task or comment, then opens it. Starting an exploration from an exploration SHALL be refused. A done work task SHALL also offer "Start update", which asks for a title and creates an open update iterating on it, then opens it. An empty title SHALL be rejected.
 
 #### Scenario: Exploration from a cancelled work task
 - **WHEN** "Start exploration" with the title "Rethink sync" is applied on a cancelled work task
@@ -132,6 +132,10 @@ Every task page SHALL offer "Start exploration", and every comment SHALL offer "
 #### Scenario: Update from done work
 - **WHEN** "Start update" with the title "Faster login" is applied on a done work task
 - **THEN** the browser is on the new update "Faster login", whose lineage shows it iterating on that work
+
+#### Scenario: Not on an exploration
+- **WHEN** an open or tombstoned exploration's page is shown
+- **THEN** it offers no "Start exploration", and posting the action anyway is refused
 
 ### Requirement: Where a task is mentioned
 A task's page SHALL list the places that mention the task inline or reference its description with a reference block: each page (with its title, linking to it) and each other task (with its title and kind, linking to it), once per place with the count when more than one. The task's own description, and mentions and references inside pending suggestions, SHALL NOT be listed, and the section SHALL NOT be shown when nothing points at the task.
@@ -213,3 +217,9 @@ Exploration pages SHALL show the exploration's findings oldest first, each with 
 - **WHEN** a finding by agent "builder" is deleted and the deletion is confirmed
 - **THEN** it is no longer listed
 
+### Requirement: Releasing an agent work hold
+The task page SHALL show `Held by <agent>` and a Release control while an agent holds in-progress work. The human's Release action SHALL leave the work in progress, remove its holder, and record that the agent's hold was released. The home attention item for released work SHALL say `In progress` without an agent name.
+
+#### Scenario: Human releases a hold
+- **WHEN** the human releases builder's hold on an in-progress work task
+- **THEN** the task page no longer shows builder as its holder, the task stays in progress, and another agent can take it over

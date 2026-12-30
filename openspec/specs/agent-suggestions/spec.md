@@ -68,11 +68,15 @@ The agent that made a pending or outdated suggestion SHALL be able to withdraw i
 - **THEN** it is refused and the suggestion stays pending
 
 ### Requirement: Undoing an approval or rejection
-After approving or rejecting a suggestion, the page SHALL offer **Undo** until the next edit to that page. Undo SHALL restore the page as it was before, with the suggestion pending again.
+After approving or rejecting a suggestion, the page SHALL offer **Undo** until the next edit to that page. Undo SHALL restore the page as it was before, with the suggestion pending again. The confirmation offering Undo SHALL be spaced from what is above and below it, such as a task's header.
 
 #### Scenario: Undo an approval
 - **WHEN** the human approves a replace and then chooses Undo
 - **THEN** the original block is back, the suggestion is pending again in its place, and its record is `pending`
+
+#### Scenario: Confirmation under a task's header
+- **WHEN** the human approves a suggestion on a task
+- **THEN** "Suggestion approved" shows with at least 8px between it and what is above and below it
 
 ### Requirement: Approve all and reject all
 A page with more than one pending suggestion SHALL offer **Approve all** and **Reject all**, applying to that page's pending suggestions in document order as one step. Approve all SHALL skip outdated suggestions and suggestions with changes requested (see suggestion-feedback), and report how many were approved and how many of each were skipped. Reject all SHALL reject suggestions with changes requested too.
@@ -86,7 +90,7 @@ A page with more than one pending suggestion SHALL offer **Approve all** and **R
 - **THEN** two are approved, the one with changes requested stays as it was, and the page reports "2 approved, 1 waiting for changes"
 
 ### Requirement: Reviewing suggestions on a page
-On every page and task description that shows content, a suggestion SHALL be shown in place as one enclosed, highlighted (yellow) region showing its author, its action ("Suggests adding", "Suggests replacing", "Suggests deleting"), its note, "Outdated" when it is, and **Approve** (not shown when outdated) and **Reject**. Inside the region, the proposed blocks SHALL be shown as an addition (labelled "Proposed", tinted green) and, for a replace or delete, a struck-through copy of the target's current content as a deletion (labelled "Removed", tinted red), so old and new are told apart by label as well as colour. In the editor, the target itself SHALL be marked in place the same way as the region's "Removed" part (red tint and red bar), so what would go is recognisable at both places; the copy inside the region SHALL NOT be marked again. Line breaks in the target's text SHALL show in both places. The page SHALL show how many suggestions are pending.
+On every page and task description that shows content, a suggestion SHALL be shown in place as one enclosed, highlighted (yellow) region showing its author, its action ("Suggests adding", "Suggests replacing", "Suggests deleting"), its note, "Outdated" when it is, and **Approve** (not shown when outdated) and **Reject**. Inside the region, the proposed blocks SHALL be shown as an addition (labelled "Proposed", tinted green) and, for a replace or delete, a struck-through copy of the target's current content as a deletion (labelled "Removed", tinted red), so old and new are told apart by label as well as colour. For a replace whose target is not a table and has nested blocks, the proposed section SHALL say how many direct nested blocks are retained and whether they go under the first proposed block or after the proposed blocks when the first cannot hold them. In the editor, the target itself SHALL be marked in place the same way as the region's "Removed" part (red tint and red bar), so what would go is recognisable at both places; the copy inside the region SHALL NOT be marked again. Line breaks in the target's text SHALL show in both places. The page SHALL show how many suggestions are pending.
 
 #### Scenario: A replace on the page
 - **WHEN** a page with a pending replace suggestion from "builder" is opened
@@ -96,3 +100,25 @@ On every page and task description that shows content, a suggestion SHALL be sho
 - **WHEN** Approve is chosen on an insert suggestion
 - **THEN** the region is replaced by the proposed blocks as ordinary content, and Undo is offered
 
+#### Scenario: Retained nested blocks
+- **WHEN** a replacement targets a bullet with two nested bullets
+- **THEN** the proposed section says those two blocks stay under the first proposed block
+
+### Requirement: Finding suggestions on a page
+Where a page's or task description's content is edited and has pending suggestions, the bar saying how many SHALL stay in view below the top bar while the page scrolls, and have **Previous suggestion** and **Next suggestion** buttons. Cmd+Alt+[ and Cmd+Alt+] (Ctrl elsewhere) SHALL do the same, except while a dialog is open. Next SHALL go to the first suggestion below where going to one leaves it, Previous to the last one above, each wrapping around; if the page hasn't scrolled since the last one gone to, they SHALL go on from that one.
+
+Going to a suggestion SHALL open any closed toggle around it, scroll the block it would replace or delete (or else the suggestion) to just below the bar, as far as the page's end allows, outline both for a moment and tell screen readers which one it is. It SHALL NOT change the URL.
+
+Each block a suggestion would replace or delete, or else the suggestion itself, SHALL have a badge with the agent's initial and a pencil (✎), named "Go to suggestion, <agent>: <action>", which goes to it. It SHALL sit in the margin when a workspace page or document leaves room for it and no table of contents is there, and on the block's top right corner otherwise, always inside the window. Going to a heading SHALL also leave it below the bar.
+
+#### Scenario: Next and previous
+- **WHEN** Next is chosen at the top of a page with suggestions under "Goals", "Model" and "Risks", then Next, then Previous twice
+- **THEN** the page shows the one under "Goals", then "Model", then "Goals", then "Risks"
+
+#### Scenario: Inside a closed toggle
+- **WHEN** Next is chosen on a page whose only suggestion is inside a closed toggle
+- **THEN** the toggle opens and the suggestion shows
+
+#### Scenario: A badge
+- **WHEN** a page has a replace from "builder"
+- **THEN** the block it would replace has a badge "B ✎", gone once the suggestion is approved or rejected

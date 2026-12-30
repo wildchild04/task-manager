@@ -169,7 +169,6 @@ Typing one of these at the start of a paragraph, followed by a space, SHALL remo
 - **WHEN** "- " turns a paragraph into a list item and Cmd/Ctrl+Z is pressed
 - **THEN** the paragraph is back, containing "- "
 
-
 ### Requirement: Backticks make inline code as they're typed
 Typing a closing backtick in a text block other than a code block or the title SHALL, when an opening backtick earlier on the same line encloses text that isn't already all code, remove both backticks and mark the enclosed text as inline code, keeping its other marks, with the caret after it. Empty backticks (` `` `), a backtick following another (as in a code fence), and backticks across a line break SHALL stay as typed. Inline code SHALL NOT extend past its edges: text typed right before or after it is not code, while text typed inside it is. Undo right after the shortcut SHALL restore the typed backticks.
 
@@ -180,6 +179,7 @@ Typing a closing backtick in a text block other than a code block or the title S
 #### Scenario: Undo inline code
 - **WHEN** "`x`" is typed and Cmd/Ctrl+Z is pressed
 - **THEN** the paragraph holds the text "`x`" again
+
 ### Requirement: Slash menu
 Typing `/` in a text block other than the title, a table cell or a code block, at its start or after a space, SHALL open a menu at the caret listing: Text, Heading 1, Heading 2, Heading 3, Heading 4, Heading 5, Heading 6, Bulleted list, Numbered list, To-do, Toggle, Quote, Callout, Code, Table, Divider and, on workspace pages and project pages, Page. The menu SHALL show the matching commands five at a time, with a page row ("Page 1 of 2") above them when there are more: Tab or Page Down SHALL turn to the next page and Shift+Tab or Page Up to the previous one, wrapping around, with the page's first command highlighted; choosing the page row (by click, or ↓ and Enter) SHALL turn to the next page. Changing the filter text SHALL go back to the first page. The text typed after `/` SHALL filter the list by name; ↑ and ↓ SHALL move the highlight, Enter SHALL apply the highlighted command, and Escape SHALL close the menu leaving the text. While the menu is open, Tab SHALL not nest the block. Focus SHALL stay in the block while the menu is open, and clicking a command SHALL apply it. Applying a command SHALL remove the `/` and the filter text, then turn the block into that type, keeping its other text; Divider SHALL replace an empty block with a divider followed by an empty paragraph, or insert a divider after a non-empty one; Table SHALL replace an empty block with a 3×3 table with a header row, or insert it after a non-empty one, with the caret in its first cell; Code SHALL turn the block into a code block holding its text as plain text; Page SHALL create a sub-page as described in "Creating sub-pages from the editor". The menu SHALL close when the caret leaves the `/` text, when the `/` is deleted, or when nothing matches and a space is typed. Applying a command SHALL be one undo step.
 
@@ -464,7 +464,7 @@ Cmd/Ctrl+Shift+↑ and Cmd/Ctrl+Shift+↓ SHALL move the selected blocks, or wit
 - **THEN** it moves out of the toggle to just before it
 
 ### Requirement: Block handle and menu
-Pointing at a block on pages, project home pages and task bodies SHALL show a handle beside it; on touch screens the handle SHALL show beside the block holding the caret and beside selected blocks. Tables SHALL have one handle; their rows and cells, the blocks inside a suggestion and the title SHALL have none. Comment editors SHALL show no handles. Clicking or tapping the handle SHALL select the block (keeping a block selection it is part of) and open a menu with Turn into, Add below, Delete, Duplicate, Move up, Move down and Copy, each acting on the selection as the matching key does (Add below acting on the handle's block, see "Adding a block from beside another"); Turn into SHALL open the list of types (see "Turning blocks into another type") with the selected blocks' type checked when they share one; items that would change nothing SHALL be disabled. Dragging the handle SHALL move the block, or the whole selection when the block is part of it: a line SHALL show where the blocks will go, before or after the block under the pointer at its level, or inside a block that can hold children as its first child when pointing past the start of its text; dropping SHALL move them there in order as one undo step. Dropping into the dragged blocks themselves, into a table or a suggestion SHALL not be offered. Escape or releasing outside the editor SHALL cancel the drag. The page SHALL scroll while dragging near the top or bottom of the window.
+On pages, project home pages and task bodies, the handle SHALL show beside the innermost focused block and selected blocks, not on hover. Clicking an image, divider, sub-page row or reference outside its links and controls SHALL select it; Shift+click SHALL extend the selection. Tables SHALL have one handle; their rows and cells, the blocks inside a suggestion and the title SHALL have none. Comment editors SHALL show no handles. Clicking or tapping the handle SHALL select the block (keeping a block selection it is part of) and open a menu with Turn into, Add below, Delete, Duplicate, Move up, Move down and Copy, each acting on the selection as the matching key does (Add below acting on the handle's block, see "Adding a block from beside another"); Turn into SHALL open the list of types (see "Turning blocks into another type") with the selected blocks' type checked when they share one; items that would change nothing SHALL be disabled. Dragging the handle SHALL move the block, or the whole selection when the block is part of it: a line SHALL show where the blocks will go, before or after the block under the pointer at its level, or inside a block that can hold children as its first child when pointing past the start of its text; dropping SHALL move them there in order as one undo step. Dropping into the dragged blocks themselves, into a table or a suggestion SHALL not be offered. Escape or releasing outside the editor SHALL cancel the drag. The page SHALL scroll while dragging near the top or bottom of the window.
 
 #### Scenario: Drag a block down
 - **WHEN** the handle of the first paragraph is dragged below the third paragraph and released
@@ -481,6 +481,10 @@ Pointing at a block on pages, project home pages and task bodies SHALL show a ha
 #### Scenario: Turn into from the handle
 - **WHEN** a heading 2's handle is clicked and Turn into is chosen
 - **THEN** the list of types shows Heading 2 checked, and choosing Quote turns the heading into a quote with the same text
+
+#### Scenario: Select and delete a divider
+- **WHEN** a divider is clicked and Backspace is pressed
+- **THEN** it is deleted and undo restores it
 
 ### Requirement: Turning blocks into another type
 "Turn into" SHALL change blocks to Text, Heading 1–6, Bulleted list, Numbered list, To-do, Toggle, Quote, Callout or Code, as the slash menu's commands do: keeping the text and children, except that Code keeps the text without marks or mentions and its children move out to follow it. It SHALL act on the selected blocks (not on their children) in a block selection, on every text block a text selection across blocks touches, or else on the block holding the caret. Blocks without text of their own (dividers, tables, sub-pages, references, suggestions), table cells and the title SHALL not change. Cmd/Ctrl+Shift+0 to 8 SHALL turn blocks into Text, Heading 1, Heading 2, Heading 3, To-do, Bulleted list, Numbered list, Toggle and Code. Turning blocks into a type SHALL be one undo step and SHALL keep the caret or selection where it was.
@@ -584,6 +588,8 @@ Images SHALL be added to a page by the slash menu's Image command (which removes
 ### Requirement: Image blocks in the editor
 An image block SHALL show its image at most the page's width. It SHALL never hold the caret, but it SHALL be an arrow-key stop: an arrow key leaving a text block toward it SHALL select the image (as a block selection), and while it alone is selected the arrow keys SHALL go on to the next stop. A click on the image SHALL select it (Shift+click extends the block selection). Backspace at the start of the block after it, and Delete at the end of the block before it, SHALL select the image without deleting it (an empty paragraph after it SHALL go on Backspace); Backspace or Delete on the selected image SHALL delete it. It SHALL be selected, moved, duplicated, copied and deleted like any block (see "Block selection" and "Acting on selected blocks"); a duplicate SHALL show the same stored image. Its handle menu SHALL offer "Alt text…", which edits the image's alt text as one undo step.
 
+An image block SHALL also have a "Zoom" button, shown with its handle. It SHALL open a dialog over the whole window, named by the image's alt text ("Image" when it has none), showing the whole image scaled down to fit and never scaled up. When the image's natural size is larger than the space the dialog has for it, the dialog SHALL offer switching to actual size, where dragging pans the image, and back; otherwise it SHALL offer no switch. Escape, the close button and a click outside the image SHALL close it, leaving the image selected and the editor's keys working. Zooming SHALL NOT change the page or add an undo step.
+
 #### Scenario: Backspace after an image
 - **WHEN** Backspace is pressed at the start of a paragraph that follows an image
 - **THEN** the image stays, selected; a second Backspace deletes it and the caret is at the end of the text block before it
@@ -600,3 +606,21 @@ An image block SHALL show its image at most the page's width. It SHALL never hol
 - **WHEN** "Alt text…" is chosen from an image's handle menu and "Server rack, front view" is entered
 - **THEN** the image's alt text is "Server rack, front view", and Cmd/Ctrl+Z restores the previous one
 
+#### Scenario: Zooming an image
+- **WHEN** an image is selected and its "Zoom" button is clicked
+- **THEN** a dialog shows the whole image over the window; Escape closes it, and Backspace then deletes the image, still selected
+
+#### Scenario: Actual size and back
+- **WHEN** the zoomed image is larger than the window and is switched to actual size
+- **THEN** it shows at its natural size and dragging pans it; switching again fits it to the window
+
+#### Scenario: Zooming a small image
+- **WHEN** an image smaller than the window is zoomed
+- **THEN** it shows at its natural size, with no switch
+
+### Requirement: Long code lines wrap while editing
+While a code block of any language is edited, a line longer than the block SHALL wrap onto further rows instead of scrolling sideways, and a word wider than the block SHALL break where it has to. The coloured copy drawn under the text SHALL wrap at the same points as the text, so the colours stay under the typed characters and the caret. The block's text SHALL stay as typed, with no line breaks added at the wrap points.
+
+#### Scenario: Colours stay under wrapped text
+- **WHEN** a code block being edited has a line wider than the block
+- **THEN** the line wraps within the block's width, the coloured copy lines up with the text, and the block's text keeps the line as typed
