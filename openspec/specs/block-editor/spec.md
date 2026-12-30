@@ -624,3 +624,17 @@ While a code block of any language is edited, a line longer than the block SHALL
 #### Scenario: Colours stay under wrapped text
 - **WHEN** a code block being edited has a line wider than the block
 - **THEN** the line wraps within the block's width, the coloured copy lines up with the text, and the block's text keeps the line as typed
+
+### Requirement: Mention labels
+A mention MAY store a label distinct from its target. A labelled mention SHALL render its label and expose the target's current title on hover; an unlabelled mention SHALL continue to render the target's current title. Markdown `@[Label](page:id)` and `@[Label](task:id)` SHALL preserve a label that differs from the target title. The editor's mention card SHALL let a user edit the label or reset it to the target title.
+
+#### Scenario: Relabel a mention
+- **WHEN** a user edits a mention label to "Short"
+- **THEN** the mention renders "Short", still opens its original target, and exposes the target's full title on hover
+
+### Requirement: Code colours while editing
+A code block being edited SHALL show the colours of page-viewer's "Code colours", following its text and its language as they change. Text SHALL be visible as soon as it is typed, with no moment in which it waits for its colours. The block SHALL stay plain text: colours SHALL NOT change what is saved, copied, pasted or undone, and the caret and the selection SHALL stay visible.
+
+#### Scenario: Typing in coloured code
+- **WHEN** ` // "done"` is typed at the end of a line of Go
+- **THEN** each character shows as it is typed, coloured, and the block's text is the line as typed

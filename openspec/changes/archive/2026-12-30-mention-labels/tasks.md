@@ -23,14 +23,14 @@
 
 ## 5. Tests
 
-- [ ] 5.1 Markdown: labelled mention round trip, label dropped when it equals the title (`tests/markdown.test.ts`)
-- [ ] 5.2 Editor helper: set and clear a mention's label (`tests/editor/rich-text.test.ts`)
-- [ ] 5.3 Rendering: labelled mention shows the label with the title on hover (`tests/app/rich-text.test.tsx`)
-- [ ] 5.4 e2e: a mention's short label shows instead of the long title, with the full title on hover (`tests/e2e/project-flow.spec.ts`); the existing wrap test now uses an unlabelled mention
-- [ ] 5.5 Agent-api behaviour: `@[label](task:id)` stored with a differing label, read back unchanged (`tests/app/agent-api.test.ts`)
+- [x] 5.1 Markdown: labelled mention round trip, label dropped when it equals the title (`tests/markdown.test.ts`)
+- [x] 5.2 Editor helper: set and clear a mention's label (`tests/editor/rich-text.test.ts`)
+- [x] 5.3 Rendering: labelled mention shows the label with the title on hover (`tests/app/rich-text.test.tsx`)
+- [x] 5.4 e2e: a mention's short label shows instead of the long title, with the full title on hover (`tests/e2e/page-layout.spec.ts`); the existing wrap test now uses an unlabelled mention
+- [x] 5.5 Agent-api behaviour: `@[label](task:id)` stored with a differing label, read back unchanged (`tests/app/agent-api.test.ts`)
 
 ## 6. Verify and archive
 
-- [ ] 6.1 `openspec validate mention-labels --strict`
-- [ ] 6.2 typecheck, full vitest (1341), build, full Playwright (Chromium + Firefox)
-- [ ] 6.3 Archive the change
+- [ ] 6.1 `openspec validate mention-labels --strict` (not run: the CLI isn't installed here)
+- [x] 6.2 typecheck, full vitest, build, full Playwright (Chromium + Firefox)
+- [x] 6.3 Archive the change

@@ -4,6 +4,7 @@ import { agent, openNewTask, resourceName } from "./helpers";
 
 /**
  * Spec coverage:
+ * - page-viewer: Code colours; block-editor: Code colours while editing
  * - page-viewer, block-editor: Long code lines wrap (read-only and while editing)
  * - block-editor: Editing tables (the controls sit outside the table's sideways scroll)
  * - agent-suggestions: Reviewing suggestions on a page (a wide table stays inside), Undoing an approval or rejection (spacing)
@@ -51,6 +52,45 @@ test("long code lines wrap while editing, with the colours under the text", asyn
     });
   expect(await lastLine(".editor-code-highlight")).toEqual(await lastLine(".editable"));
   await expect(block.locator(".editable")).toHaveText(CODE, { useInnerText: false });
+});
+
+/** The text colours in a code block's coloured copy. */
+const colours = (block: Locator) =>
+  block.locator(".shiki-code span[style]").evaluateAll((spans) => [...new Set(spans.map((span) => getComputedStyle(span).color))].sort());
+
+test("code is coloured by its language as it's typed, in light and dark mode", async ({ page, request }, testInfo) => {
+  const title = resourceName(testInfo, "Code colours");
+  const samples = { go: "func main() { return 1 }", rust: "fn main() { let x = 1; }", bash: 'echo "$HOME" | sort', ruby: "puts 'hi'" };
+  await agent(request, "pages", { title, markdown: Object.entries(samples).map(([name, code]) => `\`\`\`${name}\n${code}\n\`\`\``).join("\n\n") });
+  await openPage(page, title);
+  const block = (name: string) => page.locator(".editor-code").filter({ has: page.getByRole("textbox", { name: `Code, ${name}` }) });
+  for (const name of ["go", "rust", "bash"]) await expect.poll(async () => (await colours(block(name))).length, name).toBeGreaterThan(1);
+  // One without a highlighter is plain, and readable.
+  await expect(block("ruby").locator(".shiki-code")).toHaveText(samples.ruby);
+  expect(await colours(block("ruby"))).toEqual([]);
+
+  // The text itself is transparent, so its coloured copy has to be there in the same frame.
+  await block("go").locator(".editable").click();
+  await page.keyboard.press("End");
+  await page.evaluate(() => {
+    const root = [...document.querySelectorAll(".editor-code")].find((code) => code.querySelector('[aria-label="Code, go"]'))!;
+    const behind: string[] = ((window as unknown as { behind: string[] }).behind = []);
+    const check = () => {
+      const text = root.querySelector(".editable")!.textContent!;
+      const copy = root.querySelector(".shiki-code")!.textContent!;
+      if (text !== copy) behind.push(`${text} / ${copy}`);
+      requestAnimationFrame(() => setTimeout(check));
+    };
+    requestAnimationFrame(() => setTimeout(check));
+  });
+  await page.keyboard.type(' // "done"');
+  await expect(block("go").locator(".shiki-code")).toHaveText(`${samples.go} // "done"`);
+  expect(await page.evaluate(() => (window as unknown as { behind: string[] }).behind)).toEqual([]);
+
+  const light = await colours(block("go"));
+  await page.getByRole("switch", { name: /dark|theme|mode/i }).click();
+  await expect.poll(() => colours(block("go"))).not.toEqual(light);
+  expect((await colours(block("go"))).length).toBeGreaterThan(1);
 });
 
 test("a read-only code block has its language and copy button, and wraps long lines", async ({ page, request }, testInfo) => {

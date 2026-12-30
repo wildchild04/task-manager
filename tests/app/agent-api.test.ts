@@ -966,6 +966,19 @@ describe("agent API", () => {
       expect((await call("GET", "task/aaaa0001/description")).body.markdown).toBe("## Notes\n\nStarted.\n\nMore.");
       expect((await call("POST", "task/aaaa0001/comment", { markdown: "   " })).body.error.code).toBe("validation");
     });
+
+    it("keeps a mention's label that differs from the task's title, and drops one that doesn't", async () => {
+      work("aaaa0001-0000-0000-0000-000000000000", "Write parser");
+      const target = "bbbb0001-0000-0000-0000-000000000000";
+      work(target, "Add login");
+      const markdown = "See @[the login work](task:bbbb0001) and @[Add login](task:bbbb0001)";
+      expect((await call("POST", "task/aaaa0001/description", { markdown })).body).toEqual({ ok: true });
+      expect((await call("GET", "task/aaaa0001/description")).body.markdown).toBe(markdown);
+      // Renaming the task shows which mention follows its title.
+      const { bodyPageId } = services.tasks.get(target)!;
+      services.blocks.apply([{ op: "update", id: bodyPageId, content: [{ text: "Add sign-in" }] }]);
+      expect((await call("GET", "task/aaaa0001/description")).body.markdown).toBe("See @[the login work](task:bbbb0001) and @[Add sign-in](task:bbbb0001)");
+    });
   });
 
   it("runs a whole work loop with lean answers", async () => {

@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+import { agentHeaders } from "./accounts";
 import { agent, resourceName } from "./helpers";
 
 /**
  * Spec coverage:
+ * - block-editor: Mention labels
  * - app-shell: App shell and navigation (the page scrolls as a whole, with no inner scroll bar under the top bar)
  */
 
@@ -62,6 +64,36 @@ test("a long mention wraps inside an editor table cell", async ({ page, request 
   expect(dimensions.lines).toBeGreaterThan(1);
   expect(dimensions.cellWidth).toBeLessThan(dimensions.available);
   expect(dimensions.tableWidth).toBeLessThanOrEqual(dimensions.available + 1);
+});
+
+test("a mention shows its label, with the full title on hover, until it's reset", async ({ page, request }, testInfo) => {
+  const target = await agent(request, "pages", { title: resourceName(testInfo, "A mention's long title") });
+  const longTitle = resourceName(testInfo, "A mention's long title");
+  const title = resourceName(testInfo, "Mention labels");
+  const created = await agent(request, "pages", { title, markdown: `See @[Kiro](page:${target.id})` });
+  const read = async () => (await (await request.get(`/api/agent/page/${created.id}`, { headers: agentHeaders("builder") })).json()).markdown;
+  await page.goto("/");
+  await page.getByRole("link", { name: title, exact: true }).first().click();
+  const mention = page.locator(".editor-body .editable .mention");
+  await expect(mention).toHaveAttribute("data-title", "Kiro");
+  await expect(mention).toHaveAttribute("title", longTitle);
+
+  page.once("dialog", (dialog) => void dialog.accept("Short"));
+  await mention.hover();
+  await page.getByRole("button", { name: "Edit label" }).click();
+  await expect(mention).toHaveAttribute("data-title", "Short");
+  await expect(mention).toHaveAttribute("title", longTitle);
+  await expect.poll(read).toBe(`See @[Short](page:${target.id})`);
+
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("button", { name: "Reset to title" })).toHaveCount(0);
+  await mention.hover();
+  await page.getByRole("button", { name: "Reset to title" }).click();
+  await expect(mention).toHaveAttribute("data-title", longTitle);
+  await expect(mention).not.toHaveAttribute("title");
+  await expect.poll(read).toBe(`See @[${longTitle}](page:${target.id})`);
+  await mention.click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveText(longTitle);
 });
 
 test("wide content scrolls or wraps in its own block, never the window sideways", async ({ page, request }, testInfo) => {
