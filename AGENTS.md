@@ -10,7 +10,7 @@ A Notion-style task manager for one user: React Router 7 (framework mode), TypeS
 | `just seed` | Adds sample pages and a project; only what's missing |
 | `npm run typecheck` | Route types, then `tsc` |
 | `npm test` | Unit tests (Vitest); one file: `npx vitest run tests/markdown.test.ts` |
-| `npm run test:e2e` | Browser tests, Chromium and Firefox; one file: `npm run test:e2e -- --project=chromium images.spec.ts` |
+| `npm run test:e2e` | Browser tests, Chromium and Firefox, in parallel parts; one file: `npm run test:e2e -- --project=chromium images.spec.ts` |
 | `npm run build` | Production build |
 
 - Never run `npx playwright test` directly: `test:e2e` gives each run its own port and database.
