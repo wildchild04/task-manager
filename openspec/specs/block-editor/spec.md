@@ -638,3 +638,10 @@ A code block being edited SHALL show the colours of page-viewer's "Code colours"
 #### Scenario: Typing in coloured code
 - **WHEN** ` // "done"` is typed at the end of a line of Go
 - **THEN** each character shows as it is typed, coloured, and the block's text is the line as typed
+
+### Requirement: Diffs while editing
+A `diff` code block being edited SHALL show page-viewer's "Diffs" tints under its text, following it as it's typed, also where lines wrap or are empty. The language menu SHALL offer `diff`.
+
+#### Scenario: Typing an added line
+- **WHEN** "+typed" is typed on a new line of a `diff` code block
+- **THEN** that line has the green tint, and the block's text holds "+typed"

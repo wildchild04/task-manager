@@ -691,6 +691,12 @@ body {
 .shiki-code, .shiki-code pre, .shiki-code code { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .shiki-code pre { background: transparent !important; }
 
+/* A diff's lines, tinted across the block's width. Their signs stay, so the colour isn't all that tells them apart. */
+.diff-line { display: block; min-height: 1lh; }
+.diff-added { background: color-mix(in srgb, var(--ds-success) 20%, transparent); }
+.diff-removed { background: color-mix(in srgb, var(--ds-error) 18%, transparent); }
+.diff-meta { color: var(--ds-on-surface-variant); }
+
 /* A block a pending replace or delete would remove: marked in place like the box's "Removed" part. */
 .suggestion-removing {
   background: color-mix(in srgb, var(--ds-error-container) 40%, transparent);

@@ -4,7 +4,7 @@ import { agent, openNewTask, resourceName } from "./helpers";
 
 /**
  * Spec coverage:
- * - page-viewer: Code colours; block-editor: Code colours while editing
+ * - page-viewer: Code colours, Diffs; block-editor: Code colours while editing
  * - page-viewer, block-editor: Long code lines wrap (read-only and while editing)
  * - block-editor: Editing tables (the controls sit outside the table's sideways scroll)
  * - agent-suggestions: Reviewing suggestions on a page (a wide table stays inside), Undoing an approval or rejection (spacing)
@@ -27,6 +27,22 @@ async function openPage(page: Page, title: string) {
 const overflow = (locator: Locator) =>
   locator.evaluate((element) => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));
 
+/** Where a code block's last line ("… last …") is, in its text or its coloured copy: the same when both wrapped at the same points. */
+const lastLine = (block: Locator, selector: string) =>
+  block.locator(selector).evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    const text = nodes.map((node) => node.data).join("");
+    let offset = text.indexOf("last");
+    const node = nodes.find((n) => (offset < n.data.length ? true : ((offset -= n.data.length), false)))!;
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+    const { x, y } = range.getBoundingClientRect();
+    return { x: Math.round(x), y: Math.round(y) };
+  });
+
 test("long code lines wrap while editing, with the colours under the text", async ({ page, request }, testInfo) => {
   const title = resourceName(testInfo, "Wrapped code");
   await agent(request, "pages", { title, markdown: `\`\`\`ts\n${CODE}\n\`\`\`` });
@@ -35,22 +51,7 @@ test("long code lines wrap while editing, with the colours under the text", asyn
   await expect(block.locator(".shiki-code span[style]").first()).toBeAttached();
   await expect.poll(() => overflow(block.locator("[data-code-editor-content]"))).toEqual({ x: 0, y: 0 });
 
-  // The last line's place shows whether the copy wrapped at the same points as the text.
-  const lastLine = (selector: string) =>
-    block.locator(selector).evaluate((element) => {
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      const nodes: Text[] = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-      const text = nodes.map((node) => node.data).join("");
-      let offset = text.indexOf("last");
-      const node = nodes.find((n) => (offset < n.data.length ? true : ((offset -= n.data.length), false)))!;
-      const range = document.createRange();
-      range.setStart(node, offset);
-      range.setEnd(node, offset + 1);
-      const { x, y } = range.getBoundingClientRect();
-      return { x: Math.round(x), y: Math.round(y) };
-    });
-  expect(await lastLine(".editor-code-highlight")).toEqual(await lastLine(".editable"));
+  expect(await lastLine(block, ".editor-code-highlight")).toEqual(await lastLine(block, ".editable"));
   await expect(block.locator(".editable")).toHaveText(CODE, { useInnerText: false });
 });
 
@@ -91,6 +92,37 @@ test("code is coloured by its language as it's typed, in light and dark mode", a
   await page.getByRole("switch", { name: /dark|theme|mode/i }).click();
   await expect.poll(() => colours(block("go"))).not.toEqual(light);
   expect((await colours(block("go"))).length).toBeGreaterThan(1);
+});
+
+test("a diff's added and removed lines are tinted, in the editor as they're typed and read-only", async ({ page, request }, testInfo) => {
+  const title = resourceName(testInfo, "Diff");
+  const code = `--- a/x.ts\n+++ b/x.ts\n@@ -1,3 +1,3 @@\n-${"old words ".repeat(20)}\n+${"y".repeat(200)}\n\n same last`;
+  const markdown = `\`\`\`diff\n${code}\n\`\`\``;
+  const created = await agent(request, "pages", { title, markdown });
+  await agent(request, "suggest", { page: created.id, action: "insert", markdown });
+  await openPage(page, title);
+  const tint = (line: Locator) => line.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const none = "rgba(0, 0, 0, 0)";
+  const editor = page.locator(".editor-code");
+  const readOnly = page.getByLabel("builder: Suggests adding").getByRole("region", { name: "Code, diff" });
+  for (const block of [editor, readOnly]) {
+    await expect(block.locator(".diff-added")).toHaveText(`+${"y".repeat(200)}`);
+    await expect(block.locator(".diff-removed")).toHaveCount(1);
+    await expect(block.locator(".diff-meta")).toHaveCount(3);
+    const [added, removed] = [await tint(block.locator(".diff-added")), await tint(block.locator(".diff-removed"))];
+    expect(new Set([added, removed, none]).size).toBe(3);
+    expect(await tint(block.locator(".diff-meta").first())).toBe(none);
+  }
+  // Wrapped and empty lines keep the copy under the text.
+  expect(await lastLine(editor, ".editor-code-highlight")).toEqual(await lastLine(editor, ".editable"));
+
+  await editor.locator(".editable").click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("+typed");
+  await expect(editor.locator(".diff-added").last()).toHaveText("+typed");
+  await expect(editor.locator(".editable")).toHaveText(`${code}\n+typed`, { useInnerText: false });
+  await expect(editor.getByRole("button", { name: "Code language" })).toHaveText("diff");
 });
 
 test("a read-only code block has its language and copy button, and wraps long lines", async ({ page, request }, testInfo) => {

@@ -356,3 +356,10 @@ An agent SHALL hold work it starts while it is in progress. When a human release
 #### Scenario: Template for another kind
 - **WHEN** an agent creates a chore with a work template
 - **THEN** it is refused with status 422, saying the template applies to work tasks, and no task is created
+
+### Requirement: Diffs in the Markdown guide
+`GET markdown`'s `code` entry SHALL say that a `diff` fence shows its `+` and `-` lines in colour.
+
+#### Scenario: Asking about code
+- **WHEN** an agent calls `GET markdown`
+- **THEN** the `code` entry mentions `diff`

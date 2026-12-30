@@ -81,12 +81,48 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
+export type DiffLine = { text: string; kind?: "added" | "removed" | "meta" };
+
+/** A diff's lines, by what each says: added, removed, or where the change is (`@@` and the file headers). */
+export function diffLines(code: string): DiffLine[] {
+  const lines = code.split("\n");
+  return lines.map((text, i) => {
+    // A file header is a pair, `---` then `+++`; alone, those are a removed or added line that starts with dashes or pluses.
+    const header = (text.startsWith("--- ") && lines[i + 1]?.startsWith("+++ ")) || (text.startsWith("+++ ") && lines[i - 1]?.startsWith("--- "));
+    if (header || /^(@@|diff --git |index [0-9a-f]+\.\.)/.test(text)) return { text, kind: "meta" };
+    if (text.startsWith("+")) return { text, kind: "added" };
+    if (text.startsWith("-")) return { text, kind: "removed" };
+    return { text };
+  });
+}
+
+const isDiff = (language: string) => ["diff", "patch"].includes(language.trim().toLowerCase());
+
+/** A diff with its added and removed lines tinted. Each line keeps its line break, so the text is the code's. */
+function DiffHighlight({ code }: { code: string }) {
+  const lines = diffLines(code);
+  return (
+    <pre className="shiki-code">
+      {lines.map(({ text, kind }, i) => (
+        <span key={i} className={kind ? `diff-line diff-${kind}` : "diff-line"}>
+          {i < lines.length - 1 ? `${text}\n` : text}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+/** A code block's code as it's shown, read-only and under the editor's text. */
+export function CodeHighlight({ code, language }: { code: string; language: string }) {
+  return isDiff(language) && code.length <= MAX_HIGHLIGHTED ? <DiffHighlight code={code} /> : <SyntaxHighlight code={code} language={language} />;
+}
+
 /**
  * Code in its language's colours, or plain: on the server, until the language
  * has loaded, and for other languages. Once loaded, colours are drawn in the
  * same render as the code: in the editor they're all there is to see of it.
  */
-export function CodeHighlight({ code, language: name }: { code: string; language: string }) {
+function SyntaxHighlight({ code, language: name }: { code: string; language: string }) {
   const { mode } = useThemeModeOrLight();
   const language = code.length <= MAX_HIGHLIGHTED ? highlightLanguage(name) : undefined;
   const ready = useSyncExternalStore(

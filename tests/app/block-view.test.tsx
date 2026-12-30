@@ -195,6 +195,11 @@ describe("tables, code, callouts and headings 4–6", () => {
     expect(bare(html)).toContain('<tr><th scope="row"><span>DNS</span></th><td><span>Shaky</span></td></tr>');
   });
 
+  it("renders a diff with its lines tinted, before any script runs", () => {
+    const html = render([content("k", "code", "-old\n+new\n same", { language: "diff" })]);
+    expect(html).toContain('<span class="diff-line diff-removed">-old\n</span><span class="diff-line diff-added">+new\n</span><span class="diff-line"> same</span>');
+  });
+
   it("renders code with its language and a copy button", () => {
     const html = render([content("k", "code", "strace -f ./server", { language: "sh" })]);
     expect(html).toContain("strace -f ./server");

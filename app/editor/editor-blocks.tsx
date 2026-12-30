@@ -556,7 +556,7 @@ function TableBlock({ state, table, actions }: { state: EditorState; table: Edit
   );
 }
 
-const CODE_LANGUAGES = ["", "ts", "tsx", "js", "json", "sh", "python", "go", "rust", "sql", "html", "css", "yaml", "md"];
+const CODE_LANGUAGES = ["", "ts", "tsx", "js", "json", "sh", "python", "go", "rust", "sql", "html", "css", "yaml", "md", "diff"];
 
 /** A code block: its language, then its text in a monospace surface (plain text, lines kept). */
 function CodeBlockEditor({ block, actions }: { block: EditorBlock; actions: BlockActions }) {
