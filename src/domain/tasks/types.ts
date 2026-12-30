@@ -35,6 +35,45 @@ export type TransitionRecord = {
   at: string;
 };
 
+export const TASK_EVENT_TYPES = [
+  "created",
+  "renamed",
+  "description_edited",
+  "tags_changed",
+  "comment_added",
+  "comment_edited",
+  "comment_deleted",
+  "finding_added",
+  "finding_edited",
+  "finding_deleted",
+  "reference_added",
+  "reference_removed",
+  "urgency_set",
+  "schedule_set",
+  "schedule_removed",
+  "suggestion_made",
+  "suggestion_revised",
+  "suggestion_feedback",
+  "suggestion_approved",
+  "suggestion_rejected",
+  "suggestion_withdrawn",
+  "suggestion_reopened",
+] as const;
+export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
+
+/** Something that happened to a task other than a transition (see `recordTaskEvent`). */
+export type TaskEvent = {
+  id: string;
+  taskId: string;
+  type: TaskEventType;
+  actor: Actor;
+  /** What it was about: a comment, a suggestion, a referenced entity. */
+  targetId: string | null;
+  /** A short value: the new title, the urgency, the referenced kind, the schedule as JSON, what was suggested. */
+  detail: string | null;
+  at: string;
+};
+
 export const RELATION_TYPES = ["born_from", "iterates_on", "references"] as const;
 export type RelationType = (typeof RELATION_TYPES)[number];
 

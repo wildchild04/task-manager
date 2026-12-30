@@ -42,6 +42,7 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `get_task` | Summary: state, `transitions` you may apply now, `heldBy`, counts, `fullId` and `projectFullId` for page URLs |
 | `read_description` | The description as Markdown; `maxChars` (default 2000), `offset`, `anchors` (block IDs); uploaded images in `assets` |
 | `list_comments` | Newest first; `limit` (default 5), `cursor`, `maxChars` per comment (default 1000) |
+| `list_history` | What happened to a task, newest first: transitions, edits, comments, references, tags, schedule changes and suggestions, each with who and when; `limit` (default 10), `cursor` |
 | `list_references` | What the task references |
 | `transition` | The working flow: `promote` (an exploration or update into work; optional `title`, answers the new `work` ID), `revive`; work `start` (also takes over unheld in-progress work), `pause`, `complete`, `return` (with `reason`), `reopen`; chore `complete` (`next`), `cancel` (skips one occurrence) |
 | `comment` | Comment on a work task in Markdown; mention with `@[Label](task:id)` or `@[Label](page:id)`; a differing label is kept |

@@ -2,6 +2,7 @@ import { batchStaysWithin } from "../blocks/batch-scope";
 import type { Batch, BlockType, Operation, TreeNode } from "../blocks/types";
 import type { ProtectionHook } from "../blocks/validate";
 import { TaskError } from "../tasks/errors";
+import { recordTaskEvent } from "../tasks/task-events";
 import type { Actor } from "../tasks/types";
 import { HUMAN } from "../tasks/types";
 import type { Repositories, UnitOfWork } from "../unit-of-work";
@@ -63,10 +64,22 @@ export class CommentService {
   ) {}
 
   add(input: AddCommentInput): Comment {
-    return this.uow.run((repos) => this.addWithin(repos, input, this.now()));
+    return this.uow.run((repos) => {
+      const at = this.now();
+      const comment = this.addWithin(repos, input, at);
+      this.record(repos, comment, "added", comment.author, at);
+      return comment;
+    });
   }
 
-  /** Creates a comment and its body inside an existing unit of work (used by `return`). */
+  private record(repos: Repositories, comment: Comment, change: "added" | "edited" | "deleted", actor: Actor, at: string) {
+    recordTaskEvent(repos, { taskId: comment.taskId, type: `${comment.kind}_${change}`, actor, targetId: comment.id }, at);
+  }
+
+  /**
+   * Creates a comment and its body inside an existing unit of work. Used by
+   * `return`, whose own history entry already shows the reason.
+   */
   addWithin(repos: Repositories, { id, taskId, kind = "comment", author = HUMAN, blocks }: AddCommentInput, at: string): Comment {
     if (!id) fail("validation", "A comment needs an ID");
     if (repos.comments.get(id)) fail("duplicate_id", `Comment ${id} already exists`);
@@ -107,7 +120,7 @@ export class CommentService {
   }
 
   /** Applies a batch that may only touch this comment's body, and marks the comment edited. */
-  edit(id: string, batch: Batch): Comment {
+  edit(id: string, batch: Batch, actor: Actor = HUMAN): Comment {
     return this.uow.run((repos) => {
       const comment = repos.comments.get(id) ?? fail("not_found", `Comment ${id} does not exist`);
       const ids = treeIds(repos.blocks.loadTree(comment.bodyBlockId));
@@ -124,12 +137,13 @@ export class CommentService {
       repos.blocks.apply(batch, BYPASS);
       const editedAt = this.now();
       repos.comments.setEdited(id, editedAt);
+      this.record(repos, comment, "edited", actor, editedAt);
       return { ...comment, editedAt };
     });
   }
 
   /** Replaces the whole content of a comment (or finding) with `blocks`, and marks it edited. */
-  replace(id: string, blocks: CommentBlockInput[]): Comment {
+  replace(id: string, blocks: CommentBlockInput[], actor: Actor = HUMAN): Comment {
     return this.uow.run((repos) => {
       const comment = repos.comments.get(id) ?? fail("not_found", `Comment ${id} does not exist`);
       const children = repos.blocks.loadTree(comment.bodyBlockId)?.children ?? [];
@@ -139,16 +153,18 @@ export class CommentService {
       );
       const editedAt = this.now();
       repos.comments.setEdited(id, editedAt);
+      this.record(repos, comment, "edited", actor, editedAt);
       return { ...comment, editedAt };
     });
   }
 
   /** Removes the comment and its whole body. Anything pointing at them resolves as missing. */
-  delete(id: string): void {
+  delete(id: string, actor: Actor = HUMAN): void {
     this.uow.run((repos) => {
       const comment = repos.comments.get(id) ?? fail("not_found", `Comment ${id} does not exist`);
       repos.blocks.apply([{ op: "delete", id: comment.bodyBlockId }], BYPASS);
       repos.comments.delete(id);
+      this.record(repos, comment, "deleted", actor, this.now());
     });
   }
 

@@ -1,9 +1,10 @@
 import type { TaskFilter, TaskRepository } from "~/domain/tasks/task.repository";
-import type { EntityRef, Relation, RelationType, Task, TransitionRecord } from "~/domain/tasks/types";
+import type { EntityRef, Relation, RelationType, Task, TaskEvent, TransitionRecord } from "~/domain/tasks/types";
 
 type State = {
   tasks: Map<string, Task>;
   transitions: TransitionRecord[];
+  events: TaskEvent[];
   relations: Map<string, Relation>;
 };
 
@@ -12,7 +13,7 @@ type State = {
  * unit of work is never mutated afterwards. Insertion order is creation order.
  */
 export class MemoryTaskRepository implements TaskRepository {
-  private state: State = { tasks: new Map(), transitions: [], relations: new Map() };
+  private state: State = { tasks: new Map(), transitions: [], events: [], relations: new Map() };
 
   insert(task: Task): void {
     this.state = { ...this.state, tasks: new Map(this.state.tasks).set(task.id, task) };
@@ -49,6 +50,22 @@ export class MemoryTaskRepository implements TaskRepository {
     return this.state.transitions.filter((record) => record.taskId === taskId);
   }
 
+  appendEvent(event: TaskEvent): void {
+    this.state = { ...this.state, events: [...this.state.events, event] };
+  }
+
+  updateEvent(id: string, detail: string | null, at: string): void {
+    this.state = { ...this.state, events: this.state.events.map((event) => (event.id === id ? { ...event, detail, at } : event)) };
+  }
+
+  events(taskId: string): TaskEvent[] {
+    return this.state.events.filter((event) => event.taskId === taskId).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  }
+
+  lastEvent(taskId: string): TaskEvent | undefined {
+    return this.events(taskId).at(-1);
+  }
+
   insertRelation(relation: Relation): void {
     this.state = { ...this.state, relations: new Map(this.state.relations).set(relation.id, relation) };
   }
@@ -67,7 +84,12 @@ export class MemoryTaskRepository implements TaskRepository {
     const tasks = new Map(this.state.tasks);
     tasks.delete(id);
     const relations = new Map([...this.state.relations].filter(([, relation]) => relation.fromTaskId !== id));
-    this.state = { tasks, transitions: this.state.transitions.filter((record) => record.taskId !== id), relations };
+    this.state = {
+      tasks,
+      transitions: this.state.transitions.filter((record) => record.taskId !== id),
+      events: this.state.events.filter((event) => event.taskId !== id),
+      relations,
+    };
   }
 
   outgoing(taskId: string, type?: RelationType): Relation[] {

@@ -58,7 +58,7 @@ describe("MCP server", () => {
     }
   });
 
-  it("offers the twenty-eight tools, each describing its defaults", async () => {
+  it("offers the twenty-nine tools, each describing its defaults", async () => {
     const client = await connect(services);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -75,6 +75,7 @@ describe("MCP server", () => {
       "get_task",
       "list_comments",
       "list_findings",
+      "list_history",
       "list_projects",
       "list_references",
       "list_suggestions",
@@ -104,7 +105,7 @@ describe("MCP server", () => {
   it("annotates each tool's read and write behavior", async () => {
     const client = await connect(services);
     const { tools } = await client.listTools();
-    const reads = new Set(["list_projects", "list_tasks", "list_templates", "get_task", "read_description", "list_comments", "list_references", "list_findings", "search_pages", "read_page", "read_page_asset", "get_suggestion", "list_suggestions", "get_markdown_guide"]);
+    const reads = new Set(["list_projects", "list_tasks", "list_templates", "get_task", "read_description", "list_comments", "list_history", "list_references", "list_findings", "search_pages", "read_page", "read_page_asset", "get_suggestion", "list_suggestions", "get_markdown_guide"]);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ openWorldHint: false, readOnlyHint: reads.has(tool.name) });
       if (!reads.has(tool.name)) {
@@ -177,6 +178,7 @@ describe("MCP server", () => {
         "POST task/task/description": { ok: true },
         "GET pages": { pages: [], more: false },
         "GET page/page": { title: "Page", markdown: "", more: false },
+        "GET task/task/history": { entries: [{ id: "created", type: "event", label: "Created", at: "2026-10-14T08:00:00.000Z" }], more: false },
         "GET page/page/asset/asset": { id: "asset", type: "image/png", size: 1, data: "AA==" },
         "POST pages": { ok: true, id: "page" },
         "POST page-tags": { ok: true, tags: ["runbook"] },
@@ -197,7 +199,7 @@ describe("MCP server", () => {
     const calls: [string, Record<string, unknown>][] = [
       ["list_projects", {}], ["create_project", { title: "Project" }], ["list_tasks", {}], ["list_templates", { appliesTo: "work" }],
       ["create_task", { project: "project", kind: "work", title: "Task" }], ["get_task", { id: "task" }],
-      ["read_description", { id: "task" }], ["list_comments", { id: "task" }], ["list_references", { id: "task" }],
+      ["read_description", { id: "task" }], ["list_comments", { id: "task" }], ["list_history", { id: "task" }], ["list_references", { id: "task" }],
       ["transition", { id: "task", name: "start" }], ["comment", { id: "task", markdown: "Hi" }],
       ["list_findings", { id: "task" }], ["add_finding", { id: "task", markdown: "Found it" }],
       ["edit_finding", { id: "finding", markdown: "Edited" }], ["delete_finding", { id: "finding" }],

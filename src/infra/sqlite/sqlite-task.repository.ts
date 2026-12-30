@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 
 import type { TaskFilter, TaskRepository } from "~/domain/tasks/task.repository";
-import type { EntityRef, Relation, RelationType, Task, TaskKind, TransitionRecord } from "~/domain/tasks/types";
+import type { EntityRef, Relation, RelationType, Task, TaskEvent, TaskEventType, TaskKind, TransitionRecord } from "~/domain/tasks/types";
 
 type TaskRow = {
   id: string;
@@ -23,6 +23,17 @@ type TransitionRow = {
   actor_kind: "human" | "agent";
   actor_name: string | null;
   note: string | null;
+  at: string;
+};
+
+type EventRow = {
+  id: string;
+  task_id: string;
+  type: TaskEventType;
+  actor_kind: "human" | "agent";
+  actor_name: string | null;
+  target_id: string | null;
+  detail: string | null;
   at: string;
 };
 
@@ -54,6 +65,16 @@ const toTransition = (row: TransitionRow): TransitionRecord => ({
   toState: row.to_state,
   actor: row.actor_kind === "agent" ? { kind: "agent", name: row.actor_name! } : { kind: "human" },
   note: row.note,
+  at: row.at,
+});
+
+const toEvent = (row: EventRow): TaskEvent => ({
+  id: row.id,
+  taskId: row.task_id,
+  type: row.type,
+  actor: row.actor_kind === "agent" ? { kind: "agent", name: row.actor_name! } : { kind: "human" },
+  targetId: row.target_id,
+  detail: row.detail,
   at: row.at,
 });
 
@@ -89,6 +110,14 @@ export class SqliteTaskRepository implements TaskRepository {
       history: db.prepare<[string], TransitionRow>(
         "SELECT * FROM task_transitions WHERE task_id = ? ORDER BY at, rowid",
       ),
+      appendEvent: db.prepare(
+        `INSERT INTO task_events (id, task_id, type, actor_kind, actor_name, target_id, detail, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ),
+      updateEvent: db.prepare("UPDATE task_events SET detail = ?, at = ? WHERE id = ?"),
+      events: db.prepare<[string], EventRow>("SELECT * FROM task_events WHERE task_id = ? ORDER BY at, rowid"),
+      lastEvent: db.prepare<[string], EventRow>("SELECT * FROM task_events WHERE task_id = ? ORDER BY at DESC, rowid DESC LIMIT 1"),
+      deleteEvents: db.prepare("DELETE FROM task_events WHERE task_id = ?"),
       insertRelation: db.prepare(
         "INSERT INTO task_relations (id, type, from_task_id, to_kind, to_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       ),
@@ -156,6 +185,23 @@ export class SqliteTaskRepository implements TaskRepository {
     return this.s.history.all(taskId).map(toTransition);
   }
 
+  appendEvent(e: TaskEvent): void {
+    this.s.appendEvent.run(e.id, e.taskId, e.type, e.actor.kind, e.actor.kind === "agent" ? e.actor.name : null, e.targetId, e.detail, e.at);
+  }
+
+  updateEvent(id: string, detail: string | null, at: string): void {
+    this.s.updateEvent.run(detail, at, id);
+  }
+
+  events(taskId: string): TaskEvent[] {
+    return this.s.events.all(taskId).map(toEvent);
+  }
+
+  lastEvent(taskId: string): TaskEvent | undefined {
+    const row = this.s.lastEvent.get(taskId);
+    return row && toEvent(row);
+  }
+
   insertRelation(r: Relation): void {
     this.s.insertRelation.run(r.id, r.type, r.fromTaskId, r.to.kind, r.to.id, r.createdAt);
   }
@@ -172,6 +218,7 @@ export class SqliteTaskRepository implements TaskRepository {
   delete(id: string): void {
     // History and relations first: they reference the task.
     this.s.deleteTransitions.run(id);
+    this.s.deleteEvents.run(id);
     this.s.deleteOutgoing.run(id);
     this.s.deleteTask.run(id);
   }

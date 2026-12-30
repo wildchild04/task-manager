@@ -2,6 +2,8 @@ import { BatchError } from "../blocks/errors";
 import type { Block, BlockType, NewBlock, Operation, SuggestionAction, SuggestionProps, TreeNode } from "../blocks/types";
 import { isLeafType } from "../blocks/types";
 import type { Schedule } from "../chores/schedule";
+import { recordOnPage } from "../tasks/task-events";
+import { type Actor, HUMAN, type TaskEventType } from "../tasks/types";
 import type { Repositories, UnitOfWork } from "../unit-of-work";
 import { SuggestionError } from "./errors";
 import type { SuggestedActions } from "./suggested-actions";
@@ -79,6 +81,26 @@ export type ReviseInput = {
 const fail = (code: SuggestionError["code"], message: string): never => {
   throw new SuggestionError(code, message);
 };
+
+/** What a suggestion proposes for a task, for the task's history. */
+function proposal(suggestion: Suggestion): string {
+  if (!suggestion.subject) {
+    return { insert: "an addition to the description", replace: "a change to the description", delete: "a deletion from the description" }[
+      suggestion.action
+    ];
+  }
+  const { payload } = suggestion;
+  switch (payload.action) {
+    case "rename":
+      return `rename it to “${payload.title}”`;
+    case "delete":
+      return "delete it";
+    case "schedule":
+      return payload.schedule ? "a new schedule" : "remove its schedule";
+    case "transition":
+      return payload.scope === "series" ? "cancel the series" : `${payload.name} it`;
+  }
+}
 
 /** JSON with sorted keys, so equal values always compare equal. */
 function stable(value: unknown): string {
@@ -159,6 +181,11 @@ export class SuggestionService {
     return this.actions ?? fail("validation", "Actions can't be suggested here");
   }
 
+  /** Records in the history of the task it's about, if it's about one, what happened to a suggestion. */
+  private record(repos: Repositories, suggestion: Suggestion, type: TaskEventType, actor: Actor, detail = proposal(suggestion)) {
+    recordOnPage(repos, suggestion.pageId, { type, actor, targetId: suggestion.id, detail }, this.now());
+  }
+
   /** Records an agent's proposal to act on a project, page or task, checked as if it were applied now. */
   suggestAction(input: SuggestActionInput): SuggestionView {
     return this.uow.run((repos) => {
@@ -185,6 +212,7 @@ export class SuggestionService {
         revisedAt: null,
       };
       repos.suggestions.insert(suggestion);
+      this.record(repos, suggestion, "suggestion_made", { kind: "agent", name: author });
       return this.view(repos, suggestion);
     });
   }
@@ -275,6 +303,7 @@ export class SuggestionService {
         revisedAt: null,
       };
       repos.suggestions.insert(suggestion);
+      this.record(repos, suggestion, "suggestion_made", { kind: "agent", name: author });
       return this.view(repos, suggestion);
     });
   }
@@ -318,7 +347,7 @@ export class SuggestionService {
       const suggestion = this.pending(repos, id);
       if (suggestion.author !== author) fail("forbidden", `Only ${suggestion.author}, who made it, can withdraw this suggestion`);
       if (!suggestion.subject) this.apply(repos, [{ op: "delete", id }]);
-      return this.resolve(repos, suggestion, "withdrawn", null);
+      return this.resolve(repos, suggestion, "withdrawn", null, { kind: "agent", name: author });
     });
   }
 
@@ -336,6 +365,7 @@ export class SuggestionService {
         revision: suggestion.revision,
         createdAt: this.now(),
       });
+      this.record(repos, suggestion, "suggestion_feedback", HUMAN, trimmed);
       return this.view(repos, suggestion);
     });
   }
@@ -394,6 +424,7 @@ export class SuggestionService {
         revised = { ...suggestion, ...common, base };
       }
       repos.suggestions.update(revised);
+      this.record(repos, revised, "suggestion_revised", { kind: "agent", name: input.author });
       return this.view(repos, revised);
     });
   }
@@ -423,6 +454,7 @@ export class SuggestionService {
       }
       const reopened: Suggestion = { ...suggestion, status: "pending", undo: null, resolvedAt: null };
       repos.suggestions.update(reopened);
+      this.record(repos, reopened, "suggestion_reopened", HUMAN);
       return this.view(repos, reopened);
     });
   }
@@ -553,9 +585,16 @@ export class SuggestionService {
     return suggestion;
   }
 
-  private resolve(repos: Repositories, suggestion: Suggestion, status: Suggestion["status"], undo: Operation[] | null) {
+  private resolve(
+    repos: Repositories,
+    suggestion: Suggestion,
+    status: Exclude<Suggestion["status"], "pending">,
+    undo: Operation[] | null,
+    actor: Actor = HUMAN,
+  ) {
     const resolved = { ...suggestion, status, undo, resolvedAt: this.now() } as Suggestion;
     repos.suggestions.update(resolved);
+    this.record(repos, resolved, `suggestion_${status}`, actor);
     return this.view(repos, resolved);
   }
 

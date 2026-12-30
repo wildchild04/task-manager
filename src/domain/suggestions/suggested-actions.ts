@@ -1,6 +1,7 @@
 import type { BlockService } from "../blocks/block.service";
 import { BatchError } from "../blocks/errors";
 import { plainText } from "../blocks/text";
+import type { Batch } from "../blocks/types";
 import type { ChoreService } from "../chores/chore.service";
 import { choreAttributes, isRecurring, scheduleSchema } from "../chores/schedule";
 import { PROJECT_OWNER_KIND } from "../projects/types";
@@ -118,7 +119,11 @@ export class DomainSuggestedActions implements SuggestedActions {
     const placeId = this.placeOf(subject)!;
     switch (payload.action) {
       case "rename":
-        this.apply(() => blocks.apply([{ op: "update", id: placeId, content: [{ text: payload.title.trim() }] }]));
+        this.apply(() => {
+          const batch: Batch = [{ op: "update", id: placeId, content: [{ text: payload.title.trim() }] }];
+          if (subject.kind === "task") tasks.editBody(subject.id, batch);
+          else blocks.apply(batch);
+        });
         return;
       case "delete":
         if (subject.kind === "project") projects.delete(subject.id);

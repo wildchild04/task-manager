@@ -10,10 +10,11 @@ import { type Backlink, pageBacklinks } from "./backlinks.server";
 import { targetLink, type TargetLink } from "./links.server";
 import { buildBodyView, buildCommentView, mentionTargets } from "./page-view.server";
 import { type TransitionForm, transitionStyle } from "./task-actions.server";
+import { historyEntries, stateChange } from "./task-history.server";
 
 export type TransitionView = { name: string; label: string; form: TransitionForm };
 
-export type HistoryEntryView = { id: string; label: string; from: string; to: string; actor: string; note?: string; at: string };
+export type HistoryEntryView = { id: string; label: string; from?: string; to?: string; actor?: string; note?: string; at: string };
 
 export type CommentView = {
   id: string;
@@ -132,24 +133,14 @@ export function taskOverviewView(services: AppServices, taskId: string): TaskOve
     .filter(([, transition]) => transition.from.includes(task.state))
     .map(([name]) => ({ name, ...transitionStyle(task, name) }));
 
-  const history = services.tasks
-    .history(task.id)
-    .slice()
-    .reverse()
-    .map((record) => ({
-      id: record.id,
-      label:
-        record.name === "hold_released"
-          ? `Released the hold of ${record.note}`
-          : record.name === "hold_taken"
-            ? "Took over the task"
-            : transitionStyle(task, record.name).label,
-      from: stateLabel(record.fromState),
-      to: stateLabel(record.toState),
-      actor: actorName(record.actor),
-      ...(record.note ? { note: record.note } : {}),
-      at: formatDateTime(record.at, timeZone),
-    }));
+  const history = historyEntries(services, task).map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    ...stateChange(entry),
+    ...(entry.actor ? { actor: actorName(entry.actor) } : {}),
+    ...(entry.note ? { note: entry.note } : {}),
+    at: formatDateTime(entry.at, timeZone),
+  }));
 
   const records = (kind: CommentKind): CommentView[] =>
     services.comments.list(task.id, kind).map((comment) => ({

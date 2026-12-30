@@ -51,6 +51,7 @@ describe("task screen", () => {
       expect(view("W").task.state).toBe("in_progress");
       expect(view("W").history).toEqual([
         expect.objectContaining({ label: "Start", from: "To do", to: "In progress", actor: "You" }),
+        expect.objectContaining({ label: "Created", actor: "You" }),
       ]);
     });
 

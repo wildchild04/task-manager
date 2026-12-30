@@ -11,6 +11,7 @@ import { TaskError } from "./errors";
 import { kinds } from "./kinds";
 import type { ReferenceableKinds } from "./referenceable";
 import { resolveEntity } from "./referenceable";
+import { recordTaskEvent } from "./task-events";
 import type { TaskFilter } from "./task.repository";
 import type {
   Actor,
@@ -18,8 +19,10 @@ import type {
   LineageNode,
   Relation,
   RelationType,
+  ResolvedEntity,
   ResolvedRelation,
   Task,
+  TaskEvent,
   TaskKind,
   TaskSummary,
   TransitionRecord,
@@ -58,6 +61,8 @@ export type CreateTaskInput = {
   references?: EntityRef[];
   /** The template its title and body start from; it must apply to the kind. */
   templateId?: string;
+  /** Who creates it: the human by default. */
+  actor?: Actor;
 };
 
 export type TransitionOptions = { actor?: Actor; note?: string; input?: unknown };
@@ -112,6 +117,7 @@ export class TaskService {
     const at = this.now();
     const task = this.uow.run((repos) => {
       const task = this.insertTask(repos, input, at);
+      recordTaskEvent(repos, { taskId: task.id, type: "created", actor: input.actor ?? HUMAN }, at);
       if (input.kind === "update") {
         if (!input.iteratesOn) fail("invalid_relation", "An update must iterate on a done work task");
         this.insertRelation(repos, "iterates_on", task, { kind: "task", id: input.iteratesOn! }, at);
@@ -227,13 +233,17 @@ export class TaskService {
         repositories: repos,
         timeZone: this.timeZone,
         newId: this.newId,
-        createTask: ({ id, projectId, kind, title, attributes }) =>
-          this.insertTask(repos, { id, projectId, kind, title, attributes }, at, attributes === undefined),
+        createTask: ({ id, projectId, kind, title, attributes }) => {
+          const created = this.insertTask(repos, { id, projectId, kind, title, attributes }, at, attributes === undefined);
+          recordTaskEvent(repos, { taskId: created.id, type: "created", actor, detail: name }, at);
+          return created;
+        },
         copyBody: (fromTaskId, toTaskId) => this.copyBody(repos, fromTaskId, toTaskId),
       });
       if (task.kind === "work" && name === "return") {
         const { reason, bodyBatch, commentBlocks, commentId } = input as ReturnInput;
         this.applyBodyBatch(repos, task, bodyBatch);
+        if (bodyBatch?.length) recordTaskEvent(repos, { taskId: task.id, type: "description_edited", actor }, at);
         this.options.onReturn?.(repos, { task, actor, reason, commentId, commentBlocks: commentBlocks ?? [], at });
       }
 
@@ -278,8 +288,29 @@ export class TaskService {
     repos.blocks.apply(batch);
   }
 
+  /** Changes a task's title or description: a batch on its body page, checked by the caller to stay inside it. */
+  editBody(taskId: string, batch: Batch, actor: Actor = HUMAN): void {
+    this.uow.run((repos) => {
+      const task = repos.tasks.get(taskId) ?? fail("not_found", `Task ${taskId} does not exist`);
+      const before = this.summarize(task).title;
+      repos.blocks.apply(batch);
+      const at = this.now();
+      const { title } = this.summarize(task);
+      if (title !== before) recordTaskEvent(repos, { taskId, type: "renamed", actor, detail: title }, at);
+      if (batch.some((op) => op.op !== "update" || op.id !== task.bodyPageId)) {
+        recordTaskEvent(repos, { taskId, type: "description_edited", actor }, at);
+      }
+    });
+  }
+
+  /** The task's transitions, oldest first. */
   history(taskId: string): TransitionRecord[] {
     return this.repos.tasks.history(taskId);
+  }
+
+  /** What else happened to the task, oldest first. */
+  events(taskId: string): TaskEvent[] {
+    return this.repos.tasks.events(taskId);
   }
 
   /** The agent currently holding in-progress work, if any. */
@@ -340,7 +371,10 @@ export class TaskService {
     if (type === "iterates_on") fail("invalid_relation", "iterates_on is given when an update is created");
     return this.uow.run((repos) => {
       const from = repos.tasks.get(fromTaskId) ?? fail("not_found", `Task ${fromTaskId} does not exist`);
-      return this.insertRelation(repos, type, from, to, this.now());
+      const at = this.now();
+      const relation = this.insertRelation(repos, type, from, to, at);
+      recordTaskEvent(repos, { taskId: from.id, type: "reference_added", actor: HUMAN, targetId: to.id, detail: to.kind }, at);
+      return relation;
     });
   }
 
@@ -354,6 +388,8 @@ export class TaskService {
       const relation = repos.tasks.getRelation(relationId) ?? fail("not_found", `Relation ${relationId} does not exist`);
       if (relation.type !== "references") fail("invalid_relation", `${relation.type} relations are permanent`);
       repos.tasks.deleteRelation(relationId);
+      const { fromTaskId: taskId, to } = relation;
+      recordTaskEvent(repos, { taskId, type: "reference_removed", actor: HUMAN, targetId: to.id, detail: to.kind }, this.now());
     });
   }
 
@@ -369,8 +405,13 @@ export class TaskService {
   relations(taskId: string, type?: RelationType): ResolvedRelation[] {
     return this.repos.tasks.outgoing(taskId, type).map((relation) => ({
       ...relation,
-      target: resolveEntity(this.referenceable, relation.to) ?? { status: "missing", ...relation.to },
+      target: this.resolve(relation.to),
     }));
+  }
+
+  /** What a reference points at, or that it's missing. */
+  resolve(ref: EntityRef): ResolvedEntity {
+    return resolveEntity(this.referenceable, ref) ?? { status: "missing", ...ref };
   }
 
   /** Relations pointing at an entity, for example the updates of a work task or the tasks referencing an idea. */

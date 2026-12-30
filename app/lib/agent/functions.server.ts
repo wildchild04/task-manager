@@ -26,6 +26,7 @@ import { TEMPLATE_TARGETS, TemplateError, type TemplateTarget } from "~/domain/t
 import { TASK_KINDS, TASK_OWNER_KIND, type Actor, type TaskSummary } from "~/domain/tasks/types";
 
 import { allPages, matchingTag } from "../page-search.server";
+import { historyEntries } from "../task-history.server";
 import { AgentError, cut, limitSchema, maxCharsSchema, offsetSchema, pageOf, parse, resolveId, short } from "./support.server";
 
 /** An agent acting through the API. */
@@ -369,6 +370,20 @@ export function listFindings(services: AppServices, id: string, input: unknown) 
   return { findings: items, ...rest };
 }
 
+/** Everything recorded about a task, newest first. */
+export function listHistory(services: AppServices, id: string, input: unknown) {
+  const q = parse(z.object({ limit: limitSchema(10), cursor: z.string().optional() }), input);
+  const { items, ...rest } = pageOf(historyEntries(services, findTask(services, id)), (entry) => entry.id, q.limit, q.cursor);
+  return {
+    entries: items.map(({ actor, ...entry }) => ({
+      ...entry,
+      id: short(entry.id),
+      ...(actor ? { actor: actor.kind === "human" ? "human" : actor.name } : {}),
+    })),
+    ...rest,
+  };
+}
+
 export function listReferences(services: AppServices, id: string, input: unknown) {
   const q = parse(z.object({ limit: limitSchema(10) }), input);
   const task = findTask(services, id);
@@ -457,7 +472,7 @@ const createBody = z.object({
 });
 
 /** Creates a task as the web forms do, with an optional Markdown description, after the template's blocks if one is given. */
-export function createTask(services: AppServices, input: unknown) {
+export function createTask(services: AppServices, actor: AgentActor, input: unknown) {
   const body = parse(createBody, input);
   const title = body.title.trim();
   if (!title) throw new AgentError(422, "validation", "A task needs a title");
@@ -481,6 +496,7 @@ export function createTask(services: AppServices, input: unknown) {
       projectId,
       kind: body.kind,
       title,
+      actor,
       ...(iteratesOn ? { iteratesOn } : {}),
       ...(templateId ? { templateId } : {}),
       ...(body.kind === "chore"
@@ -549,7 +565,7 @@ export function createPage(services: AppServices, input: unknown) {
 const tagsBody = z.object({ id: z.string(), add: z.array(z.string()).optional(), remove: z.array(z.string()).optional() });
 
 /** Adds and removes tags on a page, a task's description or a project's home page, as the tag picker does. */
-export function setPageTags(services: AppServices, input: unknown) {
+export function setPageTags(services: AppServices, actor: AgentActor, input: unknown) {
   const { id, add = [], remove = [] } = parse(tagsBody, input);
   if (add.length + remove.length === 0) throw new AgentError(422, "validation", "Give tags to `add` or to `remove`");
   const tasks = allTasks(services);
@@ -560,7 +576,7 @@ export function setPageTags(services: AppServices, input: unknown) {
     projects.find((project) => project.id === resolved)?.homePageId ??
     resolved;
   try {
-    return { ok: true as const, tags: services.tags.change(pageId, { add, remove }) };
+    return { ok: true as const, tags: services.tags.change(pageId, { add, remove }, actor) };
   } catch (error) {
     return toTagRefusal(error);
   }
@@ -669,7 +685,7 @@ export function editFinding(services: AppServices, actor: AgentActor, id: string
   const { blocks, warnings } = blocksOf(services, markdown);
   if (blocks.length === 0) throw new AgentError(422, "validation", "The finding is empty");
   try {
-    services.comments.replace(finding.id, blocks);
+    services.comments.replace(finding.id, blocks, actor);
     return withWarnings({ ok: true as const }, warnings);
   } catch (error) {
     return toAgentError(error);
@@ -679,7 +695,7 @@ export function editFinding(services: AppServices, actor: AgentActor, id: string
 export function deleteFinding(services: AppServices, actor: AgentActor, id: string) {
   const finding = findFinding(services, id);
   checkOwnFinding(finding, actor);
-  services.comments.delete(finding.id);
+  services.comments.delete(finding.id, actor);
   return { ok: true as const };
 }
 
@@ -690,7 +706,7 @@ export function appendDescription(services: AppServices, actor: AgentActor, id: 
   checkHeld(services, task, actor);
   const { blocks, warnings } = blocksOf(services, markdown);
   if (blocks.length === 0) throw new AgentError(422, "validation", "Nothing to add");
-  appendBlocks(services, task.bodyPageId, blocks);
+  appendBlocks(services, task.bodyPageId, blocks, (ops) => services.tasks.editBody(task.id, ops, actor));
   return withWarnings({ ok: true as const }, warnings);
 }
 
@@ -929,10 +945,15 @@ export function resolveSuggestion(): never {
 }
 
 /** Inserts blocks (and their children) after a page's last block. */
-function appendBlocks(services: AppServices, pageId: string, blocks: ReturnType<typeof fromMarkdown>) {
+function appendBlocks(
+  services: AppServices,
+  pageId: string,
+  blocks: ReturnType<typeof fromMarkdown>,
+  apply: (ops: Batch) => void = (ops) => services.blocks.apply(ops),
+) {
   const ops = insertOps(blocks, pageId, services.blocks.getChildren(pageId).at(-1)?.id ?? null);
   try {
-    services.blocks.apply(ops);
+    apply(ops);
   } catch (error) {
     throw new AgentError(422, "validation", error instanceof Error ? error.message : "The description couldn't be changed");
   }

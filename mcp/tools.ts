@@ -179,6 +179,16 @@ export function createAgentServer(call: AgentCall): McpServer {
   );
 
   registerTool(
+    "list_history",
+    { annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "What happened to a task, newest first: its transitions, edits, comments, references, tags, schedule changes and suggestions. At most `limit` (default 10) as { id, type, label, from?, to?, actor?, note?, at }: `type` is \"transition\" (with the states it went `from` and `to`) or \"event\", `actor` is \"human\" or an agent's name, `at` an ISO time. Pass `cursor` for older ones. Read it before taking over a task, to see what was already tried.",
+      inputSchema: { id, limit: limit(10), cursor },
+    },
+    ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/history`, rest),
+  );
+
+  registerTool(
     "list_references",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:

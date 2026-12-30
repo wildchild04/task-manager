@@ -1,6 +1,8 @@
 import { TaskError } from "../tasks/errors";
+import { recordTaskEvent } from "../tasks/task-events";
 import type { TaskService } from "../tasks/task.service";
-import type { Task, TaskSummary } from "../tasks/types";
+import type { Task, TaskEventType, TaskSummary } from "../tasks/types";
+import { HUMAN } from "../tasks/types";
 import type { UnitOfWork } from "../unit-of-work";
 import { firstDue } from "./due";
 import type { ChoreAttributes, Schedule, Urgency } from "./schedule";
@@ -34,18 +36,18 @@ export class ChoreService {
   setUrgency(taskId: string, urgency: Urgency): TaskSummary {
     const parsed = urgencySchema.safeParse(urgency);
     if (!parsed.success) fail("validation", `Unknown urgency: ${String(urgency)}`);
-    return this.change(taskId, (attributes) => ({ ...attributes, urgency: parsed.data! }));
+    return this.change(taskId, (attributes) => ({ ...attributes, urgency: parsed.data! }), "urgency_set", parsed.data!);
   }
 
   /** Changes the configured schedule (carried to later occurrences) and recomputes the due time from now. */
   setSchedule(taskId: string, schedule: Schedule | null): TaskSummary {
     if (schedule === null) {
-      return this.change(taskId, ({ schedule: _schedule, dueAt: _dueAt, ...rest }) => rest);
+      return this.change(taskId, ({ schedule: _schedule, dueAt: _dueAt, ...rest }) => rest, "schedule_removed");
     }
     const parsed = scheduleSchema.safeParse(schedule);
     if (!parsed.success) fail("validation", parsed.error.issues[0]?.message ?? "Invalid schedule");
     const dueAt = firstDue(parsed.data!, new Date(this.now()), this.tasks.timeZone).toISOString();
-    return this.change(taskId, (attributes) => ({ ...attributes, schedule: parsed.data!, dueAt }));
+    return this.change(taskId, (attributes) => ({ ...attributes, schedule: parsed.data!, dueAt }), "schedule_set", JSON.stringify(parsed.data!));
   }
 
   /** The chores of a series, oldest first. */
@@ -57,12 +59,23 @@ export class ChoreService {
       .filter((task) => choreAttributes(task).seriesId === seriesId);
   }
 
-  private change(taskId: string, update: (attributes: ChoreAttributes) => ChoreAttributes): TaskSummary {
+  /** Changes a chore's attributes, recording it in the task's history unless nothing changed. */
+  private change(
+    taskId: string,
+    update: (attributes: ChoreAttributes) => ChoreAttributes,
+    type: TaskEventType,
+    detail?: string,
+  ): TaskSummary {
     this.uow.run((repos) => {
       const task = repos.tasks.get(taskId) ?? fail("not_found", `Task ${taskId} does not exist`);
       if (task.kind !== "chore") fail("validation", `Task ${taskId} is not a chore`);
       if (task.state !== "todo") fail("invalid_transition", `A ${task.state} chore can't be changed`);
-      repos.tasks.updateAttributes(taskId, update(choreAttributes(task)), this.now());
+      const before = choreAttributes(task);
+      const after = update(before);
+      const at = this.now();
+      repos.tasks.updateAttributes(taskId, after, at);
+      const same = after.urgency === before.urgency && JSON.stringify(after.schedule) === JSON.stringify(before.schedule);
+      if (!same) recordTaskEvent(repos, { taskId, type, actor: HUMAN, detail }, at);
     });
     return this.tasks.get(taskId)!;
   }

@@ -1,8 +1,9 @@
 import { plainText } from "../blocks/text";
 import type { Batch } from "../blocks/types";
 import { PROJECT_OWNER_KIND } from "../projects/types";
-import type { TaskKind } from "../tasks/types";
-import { TASK_OWNER_KIND } from "../tasks/types";
+import { recordOnPage } from "../tasks/task-events";
+import type { Actor, TaskKind } from "../tasks/types";
+import { HUMAN, TASK_OWNER_KIND } from "../tasks/types";
 import type { Repositories, UnitOfWork } from "../unit-of-work";
 import { TEMPLATE_OWNER_KIND } from "../templates/types";
 import { isKindTag, KIND_TAGS, normalizeTag, projectTag, TagError } from "./tags";
@@ -61,7 +62,7 @@ export class TagService {
   }
 
   /** Removes, then adds, tags of a page. All or nothing; returns the page's tags afterwards. */
-  change(pageId: string, { add = [], remove = [] }: TagChange): string[] {
+  change(pageId: string, { add = [], remove = [] }: TagChange, actor: Actor = HUMAN): string[] {
     if (!this.taggable(pageId)) throw new TagError("not_found", "This page no longer exists");
     const added = add.map(normalizeTag);
     const removed = remove.map(normalizeTag);
@@ -69,13 +70,22 @@ export class TagService {
     const refused = taskKind && added.find(isKindTag);
     if (refused) throw new TagError("validation", `"${refused}" is a kind of document, and this page's kind is its task's: ${taskKind}`);
     const at = this.now();
-    this.uow.run(({ tags }) => {
+    this.uow.run((repos) => {
+      const { tags } = repos;
+      const before = tags.tagsOf(pageId);
       for (const tag of removed) tags.remove(pageId, tag);
       for (const tag of added) {
         // A page has one kind: a new one replaces the last.
         if (isKindTag(tag)) for (const other of tags.tagsOf(pageId)) if (other !== tag && isKindTag(other)) tags.remove(pageId, other);
         tags.add(pageId, tag, at);
       }
+      const after = tags.tagsOf(pageId);
+      const changes = [
+        ["added", after.filter((tag) => !before.includes(tag))],
+        ["removed", before.filter((tag) => !after.includes(tag))],
+      ] as const;
+      const detail = changes.flatMap(([verb, changed]) => (changed.length ? `${verb} ${changed.join(", ")}` : [])).join("; ");
+      if (detail) recordOnPage(repos, pageId, { type: "tags_changed", actor, detail }, at);
     });
     return this.tagsOf(pageId);
   }

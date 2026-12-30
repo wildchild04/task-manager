@@ -146,6 +146,8 @@ export function applyEdit(services: AppServices, body: unknown): EditResult {
   try {
     // Comment bodies only change through the comment service, which also marks the comment edited.
     if (input.surface === "comment") services.comments.edit(input.id, batch);
+    // A task's history records changes to its title and description.
+    else if (input.surface === "task") services.tasks.editBody(input.id, batch);
     else services.blocks.apply(batch);
   } catch (error) {
     if (error instanceof BatchError) return { ok: false, message: error.error.message };

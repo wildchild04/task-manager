@@ -154,21 +154,14 @@ export function References({ view }: { view: TaskOverviewView }) {
   );
 }
 
-/** The task's transitions, newest first. */
+/** Everything recorded about the task, newest first. There's always something: it was created. */
 export function History({ entries }: { entries: HistoryEntryView[] }) {
-  if (entries.length === 0) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        Nothing has happened to this task yet.
-      </Typography>
-    );
-  }
   return (
     <List
       dense
       items={entries.map((entry) => ({
         id: entry.id,
-        primary: `${entry.label}: ${entry.from} → ${entry.to}`,
+        primary: entry.from ? `${entry.label}: ${entry.from} → ${entry.to}` : entry.label,
         secondary: [entry.actor, entry.at, entry.note].filter(Boolean).join(" · "),
       }))}
     />
