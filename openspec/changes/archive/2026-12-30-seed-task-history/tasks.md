@@ -1,0 +1,4 @@
+- [x] 1.1 Seed the tasks through the services, with their clock set back
+- [x] 1.2 Unit tests: the entries and their times, adding to an older database, nothing twice
+- [x] 1.3 Run `db:seed` twice on a copy of the local database
+- [x] 1.4 Typecheck, full vitest, build, full Playwright

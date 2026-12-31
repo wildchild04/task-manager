@@ -277,8 +277,89 @@ function seedSuggestions(services: AppServices) {
   suggest({ pageId, author: "critic", action: "insert", afterId: block("Risks", "line-3"), blocks: paragraph("Large images make exports slow.") });
 }
 
-/** Seeds the workspace pages, the long read, the suggestions page and the sample project, each only if missing. Returns what was added. */
-export function seed(services: AppServices): { pages: boolean; reading: boolean; suggestions: boolean; project: boolean } {
+/** Fixed IDs whose first 8 characters differ, as agents use those. */
+export const HISTORY = {
+  work: "5eed0001-0000-4000-8000-000000000001",
+  chore: "5eed0002-0000-4000-8000-000000000002",
+  exploration: "5eed0003-0000-4000-8000-000000000003",
+  promoted: "5eed0004-0000-4000-8000-000000000004",
+};
+
+/**
+ * Tasks with a history of every sort of entry, spread over the last days when
+ * `setTime` moves the services' clock: a work task two agents and the human
+ * worked on, a recurring chore, and an exploration promoted to work.
+ */
+function seedHistory(services: AppServices, setTime: (at: string | undefined) => void) {
+  const { tasks, comments, suggestions, chores, tags } = services;
+  const projectId = "seed-project";
+  const builder = { kind: "agent", name: "builder" } as const;
+  const planner = { kind: "agent", name: "planner" } as const;
+  const paragraph = (value: string) => ({ id: crypto.randomUUID(), type: "paragraph" as const, content: text(value) });
+  const start = Date.now();
+  const hoursAgo = (hours: number) => setTime(new Date(start - hours * 3_600_000).toISOString());
+  const { work, chore, exploration, promoted } = HISTORY;
+
+  hoursAgo(96);
+  tasks.create({ id: exploration, projectId, kind: "exploration", title: "Getting content out of the app", actor: planner });
+  hoursAgo(95);
+  comments.add({ id: crypto.randomUUID(), taskId: exploration, kind: "finding", author: planner, blocks: [paragraph("Every block type already converts to Markdown for agents.")] });
+
+  hoursAgo(80);
+  tasks.create({ id: work, projectId, kind: "work", title: "Export", actor: planner });
+  const { bodyPageId } = tasks.get(work)!;
+  hoursAgo(78);
+  tasks.editBody(work, [{ op: "update", id: bodyPageId, content: text("Export pages as Markdown") }]);
+  hoursAgo(77);
+  const goal = paragraph("A button on every page that downloads it as a Markdown file.");
+  tasks.editBody(work, [{ op: "insert", block: goal, parentId: bodyPageId }]);
+  tags.change(bodyPageId, { add: ["export"] });
+  tasks.addReference(work, { kind: "task", id: exploration });
+  hoursAgo(54);
+  tasks.transition(work, "start", { actor: builder });
+  hoursAgo(53);
+  tasks.transition(work, "return", { actor: builder, input: { reason: "Should images be included, or only linked?" } });
+  hoursAgo(50);
+  const answer = crypto.randomUUID();
+  const reply = paragraph("Only linked.");
+  comments.add({ id: answer, taskId: work, blocks: [reply] });
+  hoursAgo(49);
+  comments.edit(answer, [{ op: "update", id: reply.id, content: text("Only linked, with their full address.") }]);
+  hoursAgo(30);
+  tasks.transition(work, "start", { actor: builder });
+  hoursAgo(29);
+  const suggestion = suggestions.suggest({ pageId: bodyPageId, author: builder.name, action: "insert", afterId: goal.id, blocks: [paragraph("Images are linked.")] });
+  hoursAgo(28);
+  suggestions.requestChanges(suggestion.id, "Say that the link has the full address");
+  hoursAgo(27);
+  suggestions.revise({ id: suggestion.id, author: builder.name, blocks: [paragraph("Images are linked with their full address.")] });
+  hoursAgo(26);
+  suggestions.approve(suggestion.id);
+  hoursAgo(5);
+  comments.add({ id: crypto.randomUUID(), taskId: work, author: builder, blocks: [paragraph("Downloads work; tables are next.")] });
+
+  hoursAgo(72);
+  tasks.create({ id: chore, projectId, kind: "chore", title: "Check the backups", actor: planner });
+  hoursAgo(71);
+  chores.setSchedule(chore, { type: "frequency", every: "weekly", weekday: 5, time: "16:00" });
+  hoursAgo(48);
+  chores.setUrgency(chore, "urgent");
+  hoursAgo(47);
+  tasks.transition(chore, "complete", { actor: builder, input: { next: true } });
+
+  hoursAgo(24);
+  tasks.transition(exploration, "promote", { input: { workId: promoted, title: "Import Markdown files" } });
+  setTime(undefined);
+}
+
+/**
+ * Seeds the workspace pages, the long read, the suggestions page, the sample project and its tasks with a history,
+ * each only if missing. Returns what was added. `setTime` sets the services' clock, `undefined` back to the real time.
+ */
+export function seed(
+  services: AppServices,
+  setTime: (at: string | undefined) => void = () => {},
+): { pages: boolean; reading: boolean; suggestions: boolean; project: boolean; history: boolean } {
   const pages = !services.blocks.getBlock(id("welcome"));
   if (pages) services.blocks.apply([...welcome, ...showcase]);
   const longRead = !services.blocks.getBlock(id("reading"));
@@ -293,5 +374,7 @@ export function seed(services: AppServices): { pages: boolean; reading: boolean;
   if (suggestions) seedSuggestions(services);
   const project = !services.projects.get("seed-project");
   if (project) seedProject(services);
-  return { pages, reading: longRead, suggestions, project };
+  const history = !Object.values(HISTORY).some((taskId) => services.tasks.get(taskId));
+  if (history) seedHistory(services, setTime);
+  return { pages, reading: longRead, suggestions, project, history };
 }
