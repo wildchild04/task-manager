@@ -120,17 +120,17 @@ The API SHALL offer exactly these functions, each returning only the listed fiel
 | `GET task/:id` | | `{ id, fullId, kind, state, title, project, projectFullId, heldBy?, transitions, counts: { comments, references, findings? } }` (`transitions`: those this agent may apply now, never the ending ones; `findings` for explorations only) |
 | `GET task/:id/description` | `maxChars?`, `offset?`, `anchors?` | `{ tags, markdown, more, offset?, assets? }` (`tags`: the page's stored tags; the task's kind is `kind` in `GET task/:id`) |
 | `GET task/:id/asset/:asset` | | `{ id, type, size, width?, height?, data }` (see Agents read images) |
-| `GET task/:id/comments` | `limit?` (default 5), `cursor?`, `maxChars?` (per comment, default 1000) | `{ comments: [{ id, author, markdown }], more, cursor? }`, newest first |
+| `GET task/:id/comments` | `limit?` (default 5), `cursor?`, `maxChars?` (per comment, default 1000) | `{ comments: [{ id, author, at, editedAt?, markdown }], more, cursor? }`, newest first (`at`, `editedAt`: ISO times it was written and last edited) |
 | `GET task/:id/history` | `limit?` (default 10), `cursor?` | `{ entries: [{ id, type, label, from?, to?, actor?, note?, at }], more, cursor? }`, newest first (see task-history) |
-| `GET task/:id/references` | `limit?` | `{ references: [{ kind, id, title }], more }` (missing targets as `{ kind, id, missing: true }`) |
+| `GET task/:id/references` | `limit?`, `cursor?` | `{ references: [{ kind, id, title }], more, cursor? }` (missing targets as `{ kind, id, missing: true }`) |
 | `POST task/:id/transition` | `{ name, reason?, title?, next?, scope? }` (`reason` for work `return`, `title` for `promote`, `next` for chore `complete`, `scope` for chore `cancel`) | `{ ok: true, state, work? }` (`work`: the new work's ID after `promote`) |
 | `POST task/:id/comment` | `{ markdown }` | `{ ok: true, id }` |
-| `GET task/:id/findings` | `limit?` (default 5), `cursor?`, `maxChars?` (per finding, default 1000) | `{ findings: [{ id, author, markdown }], more, cursor? }`, newest first |
+| `GET task/:id/findings` | `limit?` (default 5), `cursor?`, `maxChars?` (per finding, default 1000) | `{ findings: [{ id, author, at, editedAt?, markdown }], more, cursor? }`, newest first |
 | `POST task/:id/finding` | `{ markdown }` (an exploration) | `{ ok: true, id }` |
 | `POST finding/:id` | `{ markdown }` (replaces the content of the caller's own finding) | `{ ok: true }` |
 | `POST finding/:id/delete` | | `{ ok: true }` |
 | `POST task/:id/description` | `{ markdown }` (appended) | `{ ok: true }` |
-| `GET pages` | `query?`, `tag?` (exact, after normalising), `limit?` | `{ pages: [{ id, title, place, tags }], more }` (title contains the query, then a tag starts with it) |
+| `GET pages` | `query?`, `tag?` (exact, after normalising), `limit?`, `cursor?` | `{ pages: [{ id, title, place, tags }], more, cursor? }` (title contains the query, then a tag starts with it) |
 | `POST pages` | `{ title, project?, parent?, markdown?, template?, tags? }` | `{ ok: true, id }` |
 | `GET page/:id` | `maxChars?`, `offset?`, `anchors?` | `{ title, tags, markdown, more, offset?, assets? }` |
 | `POST page-tags` | `{ id, add?, remove? }` | `{ ok: true, tags }` (see Agents tag pages) |

@@ -78,9 +78,25 @@ test("a mention shows its label, with the full title on hover, until it's reset"
   await expect(mention).toHaveAttribute("data-title", "Kiro");
   await expect(mention).toHaveAttribute("title", longTitle);
 
-  page.once("dialog", (dialog) => void dialog.accept("Short"));
-  await mention.hover();
-  await page.getByRole("button", { name: "Edit label" }).click();
+  const editLabel = async () => {
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("button", { name: "Edit label" })).toHaveCount(0);
+    await mention.hover();
+    await page.getByRole("button", { name: "Edit label" }).click();
+    const field = page.getByRole("dialog", { name: "Mention label" }).getByRole("textbox", { name: "Label" });
+    await expect(field).toBeFocused();
+    return field;
+  };
+  const cancelled = await editLabel();
+  await expect(cancelled).toHaveValue("Kiro");
+  await cancelled.fill("Never saved");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(mention).toHaveAttribute("data-title", "Kiro");
+
+  await (await editLabel()).fill("Short");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(mention).toHaveAttribute("data-title", "Short");
   await expect(mention).toHaveAttribute("title", longTitle);
   await expect.poll(read).toBe(`See @[Short](page:${target.id})`);

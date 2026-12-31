@@ -11,6 +11,8 @@ const warning = z.array(z.string()).optional();
 const tags = z.array(z.string()).optional();
 const paging = { more: z.boolean(), cursor: z.string().optional() };
 const id = z.string();
+/** An ISO time. Optional for an app older than this server, which doesn't send it, or for what hasn't happened. */
+const at = z.string().optional();
 const summary = response({ id, fullId: id, kind: z.string(), state: z.string(), title: z.string() });
 const ok = response({ ok: z.literal(true) });
 
@@ -29,12 +31,12 @@ export const outputs = {
     counts: response({ comments: z.number(), references: z.number(), findings: z.number().optional() }),
   }),
   read_description: response({ tags, markdown: z.string(), more: z.boolean(), offset: z.number().optional(), assets: z.array(response({ id, alt: z.string() })).optional() }),
-  list_comments: response({ comments: z.array(response({ id, author: z.string(), markdown: z.string() })), ...paging }),
+  list_comments: response({ comments: z.array(response({ id, author: z.string(), at, editedAt: at, markdown: z.string() })), ...paging }),
   list_history: response({ entries: z.array(response({ id, type: z.string(), label: z.string(), from: z.string().optional(), to: z.string().optional(), actor: z.string().optional(), note: z.string().optional(), at: z.string() })), ...paging }),
   list_references: response({ references: z.array(response({ kind: z.string(), id, title: z.string().optional(), missing: z.literal(true).optional() })), ...paging }),
   transition: response({ ok: z.literal(true), state: z.string(), work: id.optional() }),
   comment: response({ ok: z.literal(true), id, warnings: warning }),
-  list_findings: response({ findings: z.array(response({ id, author: z.string(), markdown: z.string() })), ...paging }),
+  list_findings: response({ findings: z.array(response({ id, author: z.string(), at, editedAt: at, markdown: z.string() })), ...paging }),
   add_finding: response({ ok: z.literal(true), id, warnings: warning }),
   edit_finding: response({ ok: z.literal(true), warnings: warning }),
   delete_finding: ok,

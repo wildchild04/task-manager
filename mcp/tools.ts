@@ -172,7 +172,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     "list_comments",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "A task's comments, newest first: at most `limit` (default 5) as { id, author, markdown }, each cut at `maxChars` (default 1000). `author` is \"human\" or an agent's name. Pass `cursor` for older ones.",
+        "A task's comments, newest first: at most `limit` (default 5) as { id, author, at, editedAt?, markdown }, each cut at `maxChars` (default 1000). `author` is \"human\" or an agent's name. Pass `cursor` for older ones.",
       inputSchema: { id, limit: limit(5), cursor, maxChars: maxChars(1000) },
     },
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/comments`, rest),
@@ -192,8 +192,8 @@ export function createAgentServer(call: AgentCall): McpServer {
     "list_references",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "What a task references: at most `limit` (default 10) as { kind, id, title } (or { kind, id, missing: true }).",
-      inputSchema: { id, limit: limit(10) },
+        "What a task references: at most `limit` (default 10) as { kind, id, title } (or { kind, id, missing: true }). Pass `cursor` for the next ones.",
+      inputSchema: { id, limit: limit(10), cursor },
     },
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/references`, rest),
   );
@@ -231,7 +231,7 @@ export function createAgentServer(call: AgentCall): McpServer {
     "list_findings",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "An exploration's findings (its recorded results), newest first: at most `limit` (default 5) as { id, author, markdown }, each cut at `maxChars` (default 1000). `author` is \"human\" or an agent's name. Pass `cursor` for older ones.",
+        "An exploration's findings (its recorded results), newest first: at most `limit` (default 5) as { id, author, at, editedAt?, markdown }, each cut at `maxChars` (default 1000). `author` is \"human\" or an agent's name. Pass `cursor` for older ones.",
       inputSchema: { id, limit: limit(5), cursor, maxChars: maxChars(1000) },
     },
     ({ id, ...rest }) => run(call, "GET", `task/${enc(id)}/findings`, rest),
@@ -283,8 +283,8 @@ export function createAgentServer(call: AgentCall): McpServer {
     "search_pages",
     { annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "Find project home pages, knowledge library and workspace pages whose title contains `query`, then those with a tag starting with it. `tag` keeps only pages with exactly that tag; leave out `query` to list them all. Returns at most `limit` (default 10) as { id, title, place, tags }.",
-      inputSchema: { query: z.string().optional(), tag: z.string().optional().describe("Only pages with this tag"), limit: limit(10) },
+        "Find project home pages, knowledge library and workspace pages whose title contains `query`, then those with a tag starting with it. `tag` keeps only pages with exactly that tag; leave out `query` to list them all. Returns at most `limit` (default 10) as { id, title, place, tags }. Pass `cursor`, with the same `query` and `tag`, for the next ones.",
+      inputSchema: { query: z.string().optional(), tag: z.string().optional().describe("Only pages with this tag"), limit: limit(10), cursor },
     },
     (input) => run(call, "GET", "pages", input),
   );

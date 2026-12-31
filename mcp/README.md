@@ -41,9 +41,9 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `create_task` | A task of any kind in a project, with a Markdown `description`; chores take `urgency` and `schedule`, updates `iteratesOn`; `template` starts it from a template |
 | `get_task` | Summary: state, `transitions` you may apply now, `heldBy`, counts, `fullId` and `projectFullId` for page URLs |
 | `read_description` | The description as Markdown; `maxChars` (default 2000), `offset`, `anchors` (block IDs); uploaded images in `assets` |
-| `list_comments` | Newest first; `limit` (default 5), `cursor`, `maxChars` per comment (default 1000) |
+| `list_comments` | Newest first, with when each was written (`at`) and last edited; `limit` (default 5), `cursor`, `maxChars` per comment (default 1000) |
 | `list_history` | What happened to a task, newest first: transitions, edits, comments, references, tags, schedule changes and suggestions, each with who and when; `limit` (default 10), `cursor` |
-| `list_references` | What the task references |
+| `list_references` | What the task references; `limit` (default 10), `cursor` |
 | `transition` | The working flow: `promote` (an exploration or update into work; optional `title`, answers the new `work` ID), `revive`; work `start` (also takes over unheld in-progress work), `pause`, `complete`, `return` (with `reason`), `reopen`; chore `complete` (`next`), `cancel` (skips one occurrence) |
 | `comment` | Comment on a work task in Markdown; mention with `@[Label](task:id)` or `@[Label](page:id)`; a differing label is kept |
 | `append_description` | Add Markdown to the end of a work task's description |
@@ -51,7 +51,7 @@ To run from the source instead (while working on `mcp/`): `npm run mcp`, with th
 | `add_finding` | Record a finding on an exploration in Markdown, without approval |
 | `edit_finding` | Replace the content of your own finding |
 | `delete_finding` | Delete your own finding |
-| `search_pages` | Knowledge library and workspace pages by title or start of a tag; `tag` keeps only pages with that tag |
+| `search_pages` | Knowledge library and workspace pages by title or start of a tag; `tag` keeps only pages with that tag; `limit` (default 10), `cursor` |
 | `read_page` | A page as Markdown; `maxChars`, `offset`, `anchors` (block IDs); uploaded images in `assets` |
 | `read_page_asset` | An uploaded image from a page or description (`page` or `task`, and an `asset` ID from `assets`), as image content the agent can look at |
 | `set_page_tags` | Add and remove tags on a page, a task's description or a project's home page |

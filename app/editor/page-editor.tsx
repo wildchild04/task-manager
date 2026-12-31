@@ -410,9 +410,18 @@ function LinkDialog({ initial, onDone }: { initial: string; onDone: (href: strin
   );
 }
 
-/** Edits an image's alt text. `onDone` gets the text, or `undefined` when cancelled. */
-function AltTextDialog({ initial, onDone }: { initial: string; onDone: (alt: string | undefined) => void }) {
-  const [alt, setAlt] = useState(initial);
+type TextDialogProps = {
+  title: string;
+  label: string;
+  helperText: string;
+  initial: string;
+  /** Gets the text, or `undefined` when cancelled. */
+  onDone: (text: string | undefined) => void;
+};
+
+/** Asks for one line of text: an image's alt text, a mention's label. */
+function TextDialog({ title, label, helperText, initial, onDone }: TextDialogProps) {
+  const [value, setValue] = useState(initial);
   const field = useRef<HTMLDivElement>(null);
   // The dialog moves focus into itself when it opens; focus the field just after.
   useEffect(() => {
@@ -422,26 +431,26 @@ function AltTextDialog({ initial, onDone }: { initial: string; onDone: (alt: str
   return (
     <Dialog
       open
-      title="Alt text"
+      title={title}
       onClose={() => onDone(undefined)}
       maxWidth="sm"
       fullWidth
       cancelAction={{ label: "Cancel", onClick: () => onDone(undefined) }}
-      confirmAction={{ label: "Save", onClick: () => onDone(alt) }}
+      confirmAction={{ label: "Save", onClick: () => onDone(value) }}
     >
       <TextField
         ref={field}
-        label="Describe the image"
+        label={label}
         fullWidth
-        value={alt}
-        onChange={(event) => setAlt(event.target.value)}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            onDone(alt);
+            onDone(value);
           }
         }}
-        helperText="Read out by screen readers, and shown when the image can't load."
+        helperText={helperText}
       />
     </Dialog>
   );
@@ -532,6 +541,8 @@ export function PageEditor({
   const vimCursorRef = useRef<HTMLDivElement>(null);
   const [vimHelp, setVimHelp] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The mention whose label is being edited. */
+  const [labelFor, setLabelFor] = useState<{ selection: Selection; label: string } | null>(null);
   const [linkFor, setLinkFor] = useState<{ selection: Selection; href: string } | null>(null);
   // The formatting bar over selected text: where the selection is on screen, and which selection it's for.
   const [formatBar, setFormatBarState] = useState<{ rect: DOMRect; selection: Selection } | null>(null);
@@ -2059,12 +2070,11 @@ export function PageEditor({
     restoreSelection.current = true;
   };
   const editMentionLabel = (card: LinkCard) => {
-    const next = window.prompt("Mention label", card.element.dataset.title ?? "") ;
-    if (next === null) return;
-    editor.setSelection(caret(card.blockId, card.start));
-    editor.setMentionLabel(next);
-    restoreSelection.current = true;
     setLinkCard(null);
+    const at = caret(card.blockId, card.start);
+    editor.setSelection(at);
+    if (rootRef.current) writeSelection(rootRef.current, at);
+    setLabelFor({ selection: at, label: card.element.dataset.title ?? "" });
   };
 
   const actions = useMemo(
@@ -2470,7 +2480,10 @@ export function PageEditor({
             }}
           />
           {altFor && (
-            <AltTextDialog
+            <TextDialog
+              title="Alt text"
+              label="Describe the image"
+              helperText="Read out by screen readers, and shown when the image can't load."
               initial={altFor.alt}
               onDone={(alt) => {
                 setAltFor(null);
@@ -2488,6 +2501,23 @@ export function PageEditor({
               onClose={() => {
                 setZoomed(null);
                 // As with the alt text dialog: focus goes back to the button first, then to the editor, for its keys.
+                requestAnimationFrame(placeSelection);
+              }}
+            />
+          )}
+          {labelFor && (
+            <TextDialog
+              title="Mention label"
+              label="Label"
+              helperText="Shown in place of the title. Leave it empty to show the title."
+              initial={labelFor.label}
+              onDone={(label) => {
+                setLabelFor(null);
+                if (label !== undefined) {
+                  editor.setSelection(labelFor.selection);
+                  editor.setMentionLabel(label);
+                }
+                // The dialog hands focus back as it closes; the editor takes it back after.
                 requestAnimationFrame(placeSelection);
               }}
             />

@@ -353,6 +353,8 @@ function listRecords(services: AppServices, id: string, input: unknown, kind: Co
     items: page.items.map((c) => ({
       id: short(c.id),
       author: c.author.kind === "agent" ? c.author.name : "human",
+      at: c.createdAt,
+      ...(c.editedAt ? { editedAt: c.editedAt } : {}),
       markdown: cut(markdownOf(services, services.comments.body(c.id)), q.maxChars).markdown,
     })),
     more: page.more,
@@ -385,23 +387,21 @@ export function listHistory(services: AppServices, id: string, input: unknown) {
 }
 
 export function listReferences(services: AppServices, id: string, input: unknown) {
-  const q = parse(z.object({ limit: limitSchema(10) }), input);
+  const q = parse(z.object({ limit: limitSchema(10), cursor: z.string().optional() }), input);
   const task = findTask(services, id);
-  const relations = services.tasks.relations(task.id, "references");
+  const { items, ...rest } = pageOf(services.tasks.relations(task.id, "references"), (r) => r.to.id, q.limit, q.cursor);
   return {
-    references: relations
-      .slice(0, q.limit)
-      .map(({ target }) =>
-        target.status === "ok"
-          ? { kind: target.kind, id: short(target.id), title: target.title }
-          : { kind: target.kind, id: short(target.id), missing: true },
-      ),
-    more: relations.length > q.limit,
+    references: items.map(({ target }) =>
+      target.status === "ok"
+        ? { kind: target.kind, id: short(target.id), title: target.title }
+        : { kind: target.kind, id: short(target.id), missing: true },
+    ),
+    ...rest,
   };
 }
 
 export function searchPages(services: AppServices, input: unknown) {
-  const q = parse(z.object({ query: z.string().default(""), tag: z.string().optional(), limit: limitSchema(10) }), input);
+  const q = parse(z.object({ query: z.string().default(""), tag: z.string().optional(), limit: limitSchema(10), cursor: z.string().optional() }), input);
   const needle = q.query.trim().toLowerCase();
   const only = q.tag === undefined ? undefined : asTag(q.tag);
   const tags = services.tags.byPage();
@@ -410,10 +410,8 @@ export function searchPages(services: AppServices, input: unknown) {
     .filter((page) => only === undefined || page.tags.includes(only));
   const titled = candidates.filter((page) => page.title.toLowerCase().includes(needle));
   const pages = [...titled, ...candidates.filter((page) => !titled.includes(page) && matchingTag(page.tags, needle))];
-  return {
-    pages: pages.slice(0, q.limit).map((p) => ({ id: short(p.id), title: p.title, place: p.place, tags: p.tags })),
-    more: pages.length > q.limit,
-  };
+  const { items, ...rest } = pageOf(pages, (p) => p.id, q.limit, q.cursor);
+  return { pages: items.map((p) => ({ id: short(p.id), title: p.title, place: p.place, tags: p.tags })), ...rest };
 }
 
 export function readPage(services: AppServices, id: string, input: unknown) {

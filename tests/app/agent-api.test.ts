@@ -232,6 +232,30 @@ describe("agent API", () => {
       });
     });
 
+    it("pages through references and pages with their cursor", async () => {
+      const id = "aaaa0001-0000-0000-0000-000000000000";
+      work(id);
+      for (const n of [2, 3, 4]) {
+        work(`aaaa000${n}-0000-0000-0000-000000000000`);
+        services.tasks.addReference(id, { kind: "task", id: `aaaa000${n}-0000-0000-0000-000000000000` });
+        services.blocks.apply([{ op: "insert", block: { id: `cafe000${n}-page`, type: "page", content: [{ text: `Paged ${n}` }] }, parentId: null }]);
+      }
+      const all = async (path: string, key: string) => {
+        const ids: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const { body } = await call("GET", `${path}limit=2${cursor ? `&cursor=${cursor}` : ""}`);
+          ids.push(...body[key].map((item: { id: string }) => item.id));
+          expect(body.more).toBe(body.cursor !== undefined);
+          cursor = body.cursor;
+        } while (cursor);
+        return ids;
+      };
+      expect(await all("task/aaaa0001/references?", "references")).toEqual(["aaaa0002", "aaaa0003", "aaaa0004"]);
+      expect((await all("pages?query=paged&", "pages")).sort()).toEqual(["cafe0002", "cafe0003", "cafe0004"]);
+      expect((await call("GET", "pages?query=paged&cursor=nothere1")).status).toBe(400);
+    });
+
     it("reads comments newest first, capped, as Markdown", async () => {
       work("aaaa0001-0000-0000-0000-000000000000");
       for (let i = 0; i < 7; i++) {
@@ -244,7 +268,7 @@ describe("agent API", () => {
       }
       const page = await call("GET", "task/aaaa0001/comments");
       expect(page.body.comments).toHaveLength(5);
-      expect(page.body.comments[0]).toEqual({ id: "c6", author: "reviewer", markdown: "Comment 6" });
+      expect(page.body.comments[0]).toEqual({ id: "c6", author: "reviewer", at: expect.any(String), markdown: "Comment 6" });
       expect(page.body.comments[1].author).toBe("human");
       expect(page.body.more).toBe(true);
     });
@@ -388,8 +412,8 @@ describe("agent API", () => {
       const list = await call("GET", "task/ex000001/findings");
       expect(list.body).toEqual({
         findings: [
-          { id: expect.any(String), author: "builder", markdown: "Images can wait" },
-          { id: first.body.id, author: "builder", markdown: "Tables are used on 16 of 20 pages" },
+          { id: expect.any(String), author: "builder", at: expect.any(String), markdown: "Images can wait" },
+          { id: first.body.id, author: "builder", at: expect.any(String), editedAt: expect.any(String), markdown: "Tables are used on 16 of 20 pages" },
         ],
         more: false,
       });

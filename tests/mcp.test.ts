@@ -297,7 +297,7 @@ describe("MCP server", () => {
     const added = JSON.parse(text(await client.callTool({ name: "add_finding", arguments: { id: "expl0001", markdown: "It works" } })));
     expect(added).toEqual({ ok: true, id: expect.any(String) });
     const listed = JSON.parse(text(await client.callTool({ name: "list_findings", arguments: { id: "expl0001" } })));
-    expect(listed.findings[0]).toEqual({ id: added.id, author: "builder", markdown: "It works" });
+    expect(listed.findings[0]).toEqual({ id: added.id, author: "builder", at: expect.any(String), markdown: "It works" });
     const refused = await client.callTool({ name: "add_finding", arguments: { id: "task0001", markdown: "x" } });
     expect(text(refused)).toMatch(/^validation: /);
   });
