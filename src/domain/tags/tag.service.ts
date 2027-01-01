@@ -22,6 +22,15 @@ export function tagNewPage(repos: Repositories, pageId: string, projectId: strin
   if (tag) repos.tags.add(pageId, tag, at);
 }
 
+/** Replaces the old project's tag by the new one's on a page that moved. Must run inside a unit of work. */
+export function retagMovedPage(repos: Repositories, pageId: string, fromProjectId: string, toProjectId: string, at: string): void {
+  const old = projectTag(titleOf(repos, fromProjectId));
+  // A page whose project tag was taken off stays without one.
+  if (!old || !repos.tags.tagsOf(pageId).includes(old)) return;
+  repos.tags.remove(pageId, old);
+  tagNewPage(repos, pageId, toProjectId, at);
+}
+
 export class TagService {
   constructor(
     private readonly uow: UnitOfWork,

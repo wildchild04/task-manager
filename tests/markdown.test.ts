@@ -61,6 +61,11 @@ describe("blocks to Markdown", () => {
     expect(fromInlineMarkdown("@[Architecture](page:arch)", writer)).toEqual([{ text: "￼", mention: { pageId: "arch" } }]);
     expect(inlineToMarkdown([{ text: "￼", mention: { pageId: "arch", label: "Short" } }], reader)).toBe("@[Short](page:arch)");
   });
+  it("reads a mention with an empty label as one showing the title", () => {
+    for (const label of ["", "  "])
+      expect(fromInlineMarkdown(`@[${label}](page:arch)`, writer)).toEqual([{ text: "￼", mention: { pageId: "arch" } }]);
+  });
+
   describe("brackets in a mention's label", () => {
     const labelled = (label: string) => [{ text: "￼", mention: { pageId: "arch", label } }];
 

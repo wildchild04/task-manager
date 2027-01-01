@@ -34,6 +34,7 @@ const base: TaskOverviewView = {
   references: [],
   referencedBy: [],
   mentionedIn: [],
+  move: { projects: [], others: 0 },
   referenceCandidates: [],
 };
 

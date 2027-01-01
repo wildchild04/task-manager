@@ -102,6 +102,7 @@ export class SqliteTaskRepository implements TaskRepository {
          ORDER BY created_at, rowid`,
       ),
       updateState: db.prepare("UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?"),
+      updateProject: db.prepare("UPDATE tasks SET project_id = ?, updated_at = ? WHERE id = ?"),
       updateAttributes: db.prepare("UPDATE tasks SET attributes = ?, updated_at = ? WHERE id = ?"),
       appendTransition: db.prepare(
         `INSERT INTO task_transitions (id, task_id, name, from_state, to_state, actor_kind, actor_name, note, at)
@@ -161,6 +162,10 @@ export class SqliteTaskRepository implements TaskRepository {
 
   updateState(id: string, state: string, updatedAt: string): void {
     this.s.updateState.run(state, updatedAt, id);
+  }
+
+  updateProject(id: string, projectId: string, updatedAt: string): void {
+    this.s.updateProject.run(projectId, updatedAt, id);
   }
 
   updateAttributes(id: string, attributes: Record<string, unknown>, updatedAt: string): void {

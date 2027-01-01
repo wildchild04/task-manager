@@ -46,6 +46,7 @@ export const TASK_EVENT_TYPES = [
   "finding_added",
   "finding_edited",
   "finding_deleted",
+  "moved",
   "reference_added",
   "reference_removed",
   "urgency_set",
@@ -69,7 +70,7 @@ export type TaskEvent = {
   actor: Actor;
   /** What it was about: a comment, a suggestion, a referenced entity. */
   targetId: string | null;
-  /** A short value: the new title, the urgency, the referenced kind, the schedule as JSON, what was suggested. */
+  /** A short value: the new title, the urgency, the new project's title, the referenced kind, the schedule as JSON, what was suggested. */
   detail: string | null;
   at: string;
 };

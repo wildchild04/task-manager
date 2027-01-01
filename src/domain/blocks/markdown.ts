@@ -360,7 +360,7 @@ export function fromInlineMarkdown(text: string, writer: MarkdownWriter, marks: 
         if (target) {
           const kept = marks.filter((m) => !isLink(m));
           const label = match[1]!.replace(/\\([[\]\\])/g, "$1");
-          out.push({ text: MENTION_TEXT, mention: { pageId: target.pageId, ...(label !== target.title ? { label } : {}) }, ...(kept.length ? { marks: kept } : {}) });
+          out.push({ text: MENTION_TEXT, mention: { pageId: target.pageId, ...(label.trim() && label !== target.title ? { label } : {}) }, ...(kept.length ? { marks: kept } : {}) });
         } else {
           out.push(span(match[0], marks));
         }

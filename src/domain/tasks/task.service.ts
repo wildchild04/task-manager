@@ -4,7 +4,8 @@ import { copyOps } from "../blocks/copy";
 import { plainText } from "../blocks/text";
 import type { Batch, NewBlock } from "../blocks/types";
 import type { ProtectionHook } from "../blocks/validate";
-import { tagNewPage } from "../tags/tag.service";
+import { choreAttributes } from "../chores/schedule";
+import { retagMovedPage, tagNewPage } from "../tags/tag.service";
 import { applyTemplate } from "../templates/template.service";
 import type { Repositories, UnitOfWork } from "../unit-of-work";
 import { TaskError } from "./errors";
@@ -286,6 +287,42 @@ export class TaskService {
     if (tree) collect(tree);
     if (!batchStaysWithin(ids, batch)) fail("validation", "The body update must only change the task's body page");
     repos.blocks.apply(batch);
+  }
+
+  /**
+   * The other tasks that move with a task, as they have to share its project:
+   * its lineage, or the rest of a chore's series.
+   */
+  movesWith(taskId: string): TaskSummary[] {
+    const task = this.get(taskId);
+    if (!task) return [];
+    if (task.kind === "chore") {
+      const { seriesId } = choreAttributes(task);
+      return this.list(task.projectId, { kind: "chore" }).filter((other) => other.id !== taskId && choreAttributes(other).seriesId === seriesId);
+    }
+    const flatten = (node: LineageNode): TaskSummary[] => [node.task, ...node.children.flatMap(flatten)];
+    const lineage = this.lineage(taskId);
+    return lineage ? flatten(lineage).filter((other) => other.id !== taskId) : [];
+  }
+
+  /** Moves a task to another project, with the tasks that have to share its project (see `movesWith`). */
+  move(taskId: string, projectId: string): TaskSummary {
+    const moved = this.uow.run((repos) => {
+      const task = repos.tasks.get(taskId) ?? fail("not_found", `Task ${taskId} does not exist`);
+      const project = repos.projects.get(projectId) ?? fail("not_found", `Project ${projectId} does not exist`);
+      if (task.projectId === projectId) fail("validation", "The task is already in this project");
+      const at = this.now();
+      const home = repos.blocks.getBlock(project.homePageId);
+      const detail = home ? plainText(home.content) : "";
+      for (const { id, bodyPageId, projectId: from, updatedAt } of [task, ...this.movesWith(taskId)]) {
+        // The others keep their time, so they don't jump to the top of the new project's lists.
+        repos.tasks.updateProject(id, projectId, id === taskId ? at : updatedAt);
+        retagMovedPage(repos, bodyPageId, from, projectId, at);
+        recordTaskEvent(repos, { taskId: id, type: "moved", actor: HUMAN, targetId: projectId, detail }, at);
+      }
+      return { ...task, projectId, updatedAt: at };
+    });
+    return this.summarize(moved);
   }
 
   /** Changes a task's title or description: a batch on its body page, checked by the caller to stay inside it. */

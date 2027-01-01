@@ -8,6 +8,7 @@ import { Backlinks } from "../components/backlinks";
 import { ChoreControls } from "../components/chore-controls";
 import { ActionSuggestionBars } from "../components/action-suggestion-bar";
 import { DeleteTaskButton, DeleteTaskDialog } from "../components/delete-task";
+import { MoveTaskButton } from "../components/move-task";
 import { NotFound } from "../components/not-found";
 import { TagPicker } from "../components/tag-picker";
 import { ReadOnlyOutline } from "../components/read-only-outline";
@@ -182,6 +183,7 @@ export default function Task({ loaderData }: Route.ComponentProps) {
               <ReleaseHold />
             </Stack>
           )}
+          <MoveTaskButton key={`move-${task.id}`} kindLabel={task.kindLabel} move={view.move} />
           <DeleteTaskButton key={task.id} {...deletion} />
         </Stack>
       </Stack>

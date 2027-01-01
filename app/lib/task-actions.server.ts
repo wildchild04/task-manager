@@ -244,6 +244,16 @@ function startUpdate(services: AppServices, task: TaskSummary, values: Record<st
   }
 }
 
+/** Moves the task to another project; its page stays where it is. */
+function moveTask(services: AppServices, task: TaskSummary, values: Record<string, string>): ActionResult {
+  if (!values.projectId || !services.projects.get(values.projectId)) return invalid(values, { projectId: "Choose a project" });
+  try {
+    return success(services.tasks.move(task.id, values.projectId).id);
+  } catch (error) {
+    return domainError(error, values, "projectId");
+  }
+}
+
 /** Deletes the task for good and goes to its project's list for its kind. */
 function deleteTask(services: AppServices, task: TaskSummary, values: Record<string, string>): ActionResult {
   try {
@@ -267,6 +277,7 @@ const HANDLERS = {
   "reference-remove": removeReference,
   "start-exploration": startExploration,
   "start-update": startUpdate,
+  move: moveTask,
   delete: deleteTask,
 } satisfies Record<string, (services: AppServices, task: TaskSummary, values: Record<string, string>) => ActionResult>;
 

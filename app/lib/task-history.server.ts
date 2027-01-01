@@ -47,6 +47,8 @@ function eventText(services: AppServices, event: TaskEvent): { label: string; no
       return { label: "Edited the description" };
     case "tags_changed":
       return { label: "Changed the tags", note: detail };
+    case "moved":
+      return { label: `Moved to ${detail || "Untitled"}` };
     case "comment_added":
       return { label: "Commented", note: written() };
     case "comment_edited":

@@ -37,6 +37,11 @@ export class MemoryTaskRepository implements TaskRepository {
     if (task) this.insert({ ...task, state, updatedAt });
   }
 
+  updateProject(id: string, projectId: string, updatedAt: string): void {
+    const task = this.state.tasks.get(id);
+    if (task) this.insert({ ...task, projectId, updatedAt });
+  }
+
   updateAttributes(id: string, attributes: Record<string, unknown>, updatedAt: string): void {
     const task = this.state.tasks.get(id);
     if (task) this.insert({ ...task, attributes, updatedAt });

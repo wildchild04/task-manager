@@ -69,6 +69,8 @@ export type TaskOverviewView = {
   /** Pages and other tasks that mention or reference this task's description. */
   mentionedIn: Backlink[];
   referencedBy: { id: string; title: string; kindLabel: string }[];
+  /** The projects it can move to, and how many other tasks move with it. */
+  move: { projects: { id: string; title: string }[]; others: number };
   /** Tasks of the project this task can still reference. */
   referenceCandidates: { id: string; label: string }[];
 };
@@ -196,6 +198,13 @@ export function taskOverviewView(services: AppServices, taskId: string): TaskOve
     references,
     mentionedIn: pageBacklinks(services, task.bodyPageId),
     referencedBy,
+    move: {
+      projects: services.projects
+        .list()
+        .filter((other) => other.id !== project.id)
+        .map((other) => ({ id: other.id, title: other.title || "Untitled" })),
+      others: services.tasks.movesWith(task.id).length,
+    },
     referenceCandidates,
   };
 }
