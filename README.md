@@ -6,7 +6,7 @@ Projects with explorations, work, updates and chores; a knowledge library and wo
 
 ```bash
 npm install
-npm run db:seed   # optional sample project
+npm run db:seed   # optional sample pages and projects
 npm run dev       # http://localhost:5173
 ```
 

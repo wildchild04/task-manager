@@ -1,0 +1,4 @@
+- [x] 1.1 The pages, templates and second project
+- [x] 1.2 Unit tests: what each page has, adding to an older database, nothing twice
+- [x] 1.3 Run `db:seed` twice on a copy of the local database, and look at the pages
+- [x] 1.4 Typecheck, full vitest, build, full Playwright

@@ -3,6 +3,9 @@ import type { CreateTaskInput } from "~/domain/tasks/task.service";
 import type { TaskKind } from "~/domain/tasks/types";
 import type { NewBlock, Operation, RichText } from "~/domain/blocks/types";
 
+import { demoImage } from "./demo-image";
+import { blocksOf, CODE_PAGE, MEDIA_PAGE, mentionsPage } from "./demo-pages";
+
 /** Fixed IDs make seeding idempotent: if the welcome page exists, there is nothing to do. */
 const id = (name: string) => `seed-${name}`;
 const text = (value: string): RichText => [{ text: value }];
@@ -352,29 +355,81 @@ function seedHistory(services: AppServices, setTime: (at: string | undefined) =>
   setTime(undefined);
 }
 
-/**
- * Seeds the workspace pages, the long read, the suggestions page, the sample project and its tasks with a history,
- * each only if missing. Returns what was added. `setTime` sets the services' clock, `undefined` back to the real time.
- */
-export function seed(
-  services: AppServices,
-  setTime: (at: string | undefined) => void = () => {},
-): { pages: boolean; reading: boolean; suggestions: boolean; project: boolean; history: boolean } {
-  const pages = !services.blocks.getBlock(id("welcome"));
-  if (pages) services.blocks.apply([...welcome, ...showcase]);
-  const longRead = !services.blocks.getBlock(id("reading"));
-  if (longRead) {
-    const afterId = services.blocks.listRootPages().at(-1)?.id ?? null;
-    services.blocks.apply([
-      { op: "insert", block: { id: id("reading"), type: "page", content: text("Long read") }, parentId: null, afterId },
-      ...children(id("reading"), reading),
-    ]);
+/** Adds a page at the end of the workspace. */
+function addPage(services: AppServices, pageId: string, title: string, blocks: NewBlock[]) {
+  const afterId = services.blocks.listRootPages().at(-1)?.id ?? null;
+  services.blocks.apply([{ op: "insert", block: { id: pageId, type: "page", content: text(title) }, parentId: null, afterId }, ...children(pageId, blocks)]);
+}
+
+/** Tables, callouts, and an uploaded image large enough to zoom. */
+async function seedMedia(services: AppServices) {
+  const { id: contentId } = await services.content.put(demoImage(), "image/png");
+  const image: NewBlock = { id: crypto.randomUUID(), type: "image", props: { contentId, alt: "A grid of squares with thin lines" } };
+  addPage(services, id("media"), "Tables, callouts and images", [...blocksOf(services, MEDIA_PAGE), image]);
+}
+
+function seedMentions(services: AppServices) {
+  addPage(services, id("mentions"), "Mentions and tags", blocksOf(services, mentionsPage(HISTORY.work, id("welcome"))));
+  services.tags.change(id("mentions"), { add: ["how-to", "demo"] });
+}
+
+const TEMPLATES = [
+  {
+    id: id("template-bug"),
+    input: { name: "Bug", appliesTo: "work", titlePrefix: "[Bug]" },
+    body: "## Steps to reproduce\n\n1. \n\n## Expected\n\n## What happens instead\n",
+  },
+  {
+    id: id("template-meeting"),
+    input: { name: "Meeting notes", appliesTo: "page" },
+    body: "## Who was there\n\n## Decisions\n\n## To do\n\n- [ ] \n",
+  },
+];
+
+function seedTemplates(services: AppServices) {
+  for (const { id: templateId, input, body } of TEMPLATES) {
+    if (services.templates.get(templateId)) continue;
+    const { bodyPageId } = services.templates.create(templateId, input);
+    services.blocks.apply(children(bodyPageId, blocksOf(services, body)));
   }
-  const suggestions = !services.blocks.getBlock(id("suggestions"));
-  if (suggestions) seedSuggestions(services);
-  const project = !services.projects.get("seed-project");
-  if (project) seedProject(services);
-  const history = !Object.values(HISTORY).some((taskId) => services.tasks.get(taskId));
-  if (history) seedHistory(services, setTime);
-  return { pages, reading: longRead, suggestions, project, history };
+}
+
+/** A second project, so there's somewhere to move tasks: one of its tasks belongs in the sample project. */
+function seedSecondProject(services: AppServices) {
+  const projectId = "seed-garden";
+  services.projects.create({ id: projectId, title: "Garden" });
+  const task = (kind: TaskKind, title: string, extra: Partial<CreateTaskInput> = {}) =>
+    services.tasks.create({ id: crypto.randomUUID(), projectId, kind, title, ...extra });
+  task("work", "Build a raised bed");
+  task("chore", "Water the plants", { attributes: { schedule: { type: "interval", amount: 2, unit: "days" } } });
+  const misplaced = task("exploration", "Show diagrams side by side (in the wrong project)");
+  services.tasks.transition(misplaced.id, "promote", { input: { workId: crypto.randomUUID(), title: "Diagrams side by side (in the wrong project)" } });
+}
+
+/**
+ * Seeds each part of the sample data that's missing, and returns the names of
+ * those it added. `setTime` sets the services' clock, `undefined` back to the
+ * real time.
+ */
+export async function seed(services: AppServices, setTime: (at: string | undefined) => void = () => {}): Promise<string[]> {
+  const noPage = (name: string) => !services.blocks.getBlock(id(name));
+  const parts: [name: string, missing: () => boolean, add: () => void | Promise<void>][] = [
+    ["Welcome and Block showcase", () => noPage("welcome"), () => services.blocks.apply([...welcome, ...showcase])],
+    ["Long read", () => noPage("reading"), () => addPage(services, id("reading"), "Long read", reading)],
+    ["Suggestions", () => noPage("suggestions"), () => seedSuggestions(services)],
+    ["the sample project", () => !services.projects.get("seed-project"), () => seedProject(services)],
+    ["tasks with a history", () => !Object.values(HISTORY).some((taskId) => services.tasks.get(taskId)), () => seedHistory(services, setTime)],
+    ["Code, diffs and diagrams", () => noPage("code"), () => addPage(services, id("code"), "Code, diffs and diagrams", blocksOf(services, CODE_PAGE))],
+    ["Tables, callouts and images", () => noPage("media"), () => seedMedia(services)],
+    ["Mentions and tags", () => noPage("mentions"), () => seedMentions(services)],
+    ["templates", () => TEMPLATES.some((template) => !services.templates.get(template.id)), () => seedTemplates(services)],
+    ["a second project", () => !services.projects.get("seed-garden"), () => seedSecondProject(services)],
+  ];
+  const added: string[] = [];
+  for (const [name, missing, add] of parts) {
+    if (!missing()) continue;
+    await add();
+    added.push(name);
+  }
+  return added;
 }
