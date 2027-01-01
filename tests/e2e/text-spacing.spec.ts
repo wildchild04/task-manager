@@ -20,6 +20,8 @@ const MARKDOWN = [
   "- One\n- Two",
   "> A quote",
   "---",
+  "```ts\nconst a = 1;\n```",
+  "```python\nb = 2\n```",
   "## With `code` in it",
   "Last paragraph",
 ].join("\n\n");
@@ -58,6 +60,37 @@ test.describe("a page of headings and paragraphs", () => {
     expect(gap("Third paragraph", "Next part")).toBeGreaterThan(gap("First", "First paragraph") + 8);
     // A smaller heading right under another doesn't leave a hole.
     expect(gap("Second", "Third")).toBeLessThan(gap("Second paragraph", "Second"));
+  });
+
+  test("code blocks stand apart, with their language above where the code starts", async ({ page }) => {
+    const blocks = await page.locator(".editor-code").evaluateAll((codes) =>
+      codes.map((code) => {
+        const textOf = (selector: string) => {
+          const range = document.createRange();
+          range.selectNodeContents(code.querySelector(selector)!);
+          return range.getBoundingClientRect().left;
+        };
+        const box = code.querySelector("[data-code-editor-surface]")!.getBoundingClientRect();
+        const centre = (selector: string) => {
+          const { top, height } = code.querySelector(selector)!.getBoundingClientRect();
+          return top + height / 2;
+        };
+        return {
+          top: box.top,
+          bottom: box.bottom,
+          inset: textOf(".editable") - box.left,
+          label: textOf('[aria-label="Code language"]') - box.left,
+          handle: centre(".block-handle") - centre("[data-code-editor-header]"),
+        };
+      }),
+    );
+    expect(blocks).toHaveLength(2);
+    expect(blocks[1]!.top - blocks[0]!.bottom).toBeGreaterThanOrEqual(16);
+    for (const { inset, label, handle } of blocks) {
+      expect(inset).toBeGreaterThanOrEqual(20);
+      expect(Math.abs(label - inset)).toBeLessThanOrEqual(1);
+      expect(Math.abs(handle)).toBeLessThanOrEqual(6);
+    }
   });
 
   test("inline code stays inside its line, in paragraphs and headings", async ({ page, request }, testInfo) => {

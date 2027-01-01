@@ -165,6 +165,8 @@ body {
 .editor-block:has(> blockquote) { --space-above: 6px; --space-below: 6px; }
 .editor-block:has(> hr) { --space-above: 12px; --space-below: 12px; --first-line: 1px; }
 .editor-block:has(> :is(blockquote, hr)) { padding-block: var(--space-above) var(--space-below); }
+/* A code block's first line is its header, with the language. */
+.editor-block:has(> [data-code-editor-surface]) { --space-above: 8px; --space-below: 8px; --first-line: 46px; padding-block: var(--space-above) var(--space-below); }
 
 /* Headings stand closer to what they introduce than to what's before them. */
 .editor-block:has(> h2) { --space-above: 32px; --space-below: 4px; --first-line: 52px; }
@@ -671,6 +673,11 @@ body {
   align-items: center;
   gap: 4px;
 }
+
+/* Code keeps clear of its box's round corners, and the language starts where the code does. */
+.editor-block [data-code-editor-content] { padding: 12px 20px 16px; }
+.editor-block [data-code-editor-header] { padding-inline: 20px 12px; min-height: 46px; box-sizing: border-box; }
+.editor-code [data-code-editor-header] button[aria-label="Code language"] { min-width: 0; padding-inline: 8px; margin-inline-start: -8px; }
 
 /* Code text in the design system's editor surface: one line per line, as typed. */
 .editor-code .editable {
